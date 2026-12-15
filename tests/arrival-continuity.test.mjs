@@ -176,3 +176,15 @@ test("落位前后换回主页相机，各个顶点保持同一屏幕位置", ()
     camera.updateProjectionMatrix();
   }
 });
+
+test("低矮窗口下，登录模型放大飞向首页时底部不越界", () => {
+  const flight = {
+    start: { x: 425, y: 592 }, end: { x: 892, y: 375 },
+    viewport: { width: 1280, height: 720 },
+    startScale: .53, endScale: 1.84, halfHeightPerScale: 129,
+  };
+  for (let i = 0; i <= 200; i++) {
+    const frame = motion.arrivalFrame(i / 200, flight);
+    assert.ok(frame.y + flight.halfHeightPerScale * frame.scale <= 704);
+  }
+});

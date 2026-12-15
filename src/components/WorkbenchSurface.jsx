@@ -36,7 +36,7 @@ export function AICore({ working = false }) {
   );
 }
 
-export default function WorkbenchSurface({ children, viewKey, mode = "workbench" }) {
+export default function WorkbenchSurface({ children, viewKey, mode = "workbench", preparing = false }) {
   const root = useRef(null);
   const [session] = useState(() => createWorkbenchCoreSession(mountWorkbenchCore));
   const mounted = useRef(false);
@@ -49,7 +49,7 @@ export default function WorkbenchSurface({ children, viewKey, mode = "workbench"
     };
   }, [session]);
   useGSAP(() => {
-    if (mode !== "workbench" || hasWorkbenchArrival()) return;
+    if (preparing || mode !== "workbench" || hasWorkbenchArrival()) return;
     const media = gsap.matchMedia();
     media.add("(prefers-reduced-motion: no-preference)", () => {
       gsap.fromTo("[data-workbench-pane]", { y: 10, opacity: 0 }, {
@@ -58,10 +58,10 @@ export default function WorkbenchSurface({ children, viewKey, mode = "workbench"
       });
     });
     return () => media.revert();
-  }, { scope: root, dependencies: [mode], revertOnUpdate: true });
+  }, { scope: root, dependencies: [mode, preparing], revertOnUpdate: true });
 
   useGSAP(() => {
-    if (mode !== "workbench" || hasWorkbenchArrival()) return;
+    if (preparing || mode !== "workbench" || hasWorkbenchArrival()) return;
     const media = gsap.matchMedia();
     media.add("(prefers-reduced-motion: no-preference)", () => {
       const result = root.current?.querySelector(".analysis-body, .data-panel, .report-panel");
@@ -71,7 +71,7 @@ export default function WorkbenchSurface({ children, viewKey, mode = "workbench"
       });
     });
     return () => media.revert();
-  }, { scope: root, dependencies: [viewKey, mode], revertOnUpdate: true });
+  }, { scope: root, dependencies: [viewKey, mode, preparing], revertOnUpdate: true });
 
-  return <CoreSession.Provider value={session}><div ref={root} className={`app-frame workspace-chrome ${mode === "workbench" ? "agent-app canvas-workbench" : mode}`}>{children}</div></CoreSession.Provider>;
+  return <CoreSession.Provider value={session}><div ref={root} inert={preparing} data-preparing={preparing || undefined} className={`app-frame workspace-chrome ${mode === "workbench" ? "agent-app canvas-workbench" : mode}`}>{children}</div></CoreSession.Provider>;
 }

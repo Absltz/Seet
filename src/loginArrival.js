@@ -83,6 +83,7 @@ export function playLoginArrival(root) {
     source.layer.remove();
     source.backdrop.remove();
     if (pending === source) pending = null;
+    root.dispatchEvent(new Event("seet-arrived"));
   };
   const progress = { value: 0 };
   source.runtime.configureArrival(destination);
@@ -90,16 +91,21 @@ export function playLoginArrival(root) {
   const reveals = [...content].map(element => ({
     left: element.getBoundingClientRect().left,
     opacity: gsap.quickSetter(element, "opacity"),
-    y: gsap.quickSetter(element, "y", "px"),
+    element,
+    previous: -1,
   }));
   const update = () => {
     source.runtime.arrivalFrame(progress.value);
     const surface = arrivalSurfaceFrame(progress.value, source.surface);
     setPaperScale(surface.scaleX);
-    for (const element of reveals) {
-      const reveal = arrivalContentFrame(progress.value, surface.edge, element.left);
-      element.opacity(reveal.opacity);
-      element.y(reveal.y);
+    for (const item of reveals) {
+      const reveal = arrivalContentFrame(progress.value, surface.edge, item.left);
+      if (item.previous === reveal.opacity) continue;
+      item.previous = reveal.opacity;
+      // Keep the text layers rasterized from the first frame. At zero Chromium
+      // postpones painting the large headline until halfway through the flight.
+      item.opacity(Math.max(0.001, reveal.opacity));
+      item.element.style.transform = `translate3d(0, ${reveal.y}px, 0)`;
     }
   };
   update();

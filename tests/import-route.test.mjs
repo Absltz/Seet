@@ -4,7 +4,7 @@ import express from 'express';
 import { importRouter } from '../server/importRoute.mjs';
 
 async function service(t, run) {
- const app=express();app.use(express.json());app.use((req,res,next)=>{if(req.get('test-user'))req.user={username:decodeURIComponent(req.get('test-user'))};next();});
+ const app=express();app.use(express.json({limit:'40mb'}));app.use((req,res,next)=>{if(req.get('test-user'))req.user={username:decodeURIComponent(req.get('test-user'))};next();});
  app.use(importRouter({run,isReady:()=>true}));
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>server.close());
  return async body=>{const response=await fetch(`http://127.0.0.1:${server.address().port}/`,{method:'POST',headers:{'Content-Type':'application/json','test-user':encodeURIComponent('甲')},body:JSON.stringify(body)});return {status:response.status,text:await response.text()};};
@@ -30,4 +30,22 @@ test('导入模型权限不足明确提示开通与授权，不提示网络故�
  const response=await request({owner:'甲',table});const error=JSON.parse(response.text.trim());
  assert.equal(error.code,'model_permission');assert.match(error.error,/模型.*权限|权限.*模型/);assert.match(error.error,/授权|开通/);
  assert.doesNotMatch(error.error,/检查网络|SECRET|private/);
+});
+
+test('大表和小表各自使用整次导入限时，任务超时与模型超时有不同说明',async t=>{
+ const schedule=globalThis.setTimeout, deadlines=[];
+ t.mock.method(globalThis,'setTimeout',(callback,ms,...args)=>{
+  if([180000,480000].includes(ms)){deadlines.push(ms);return schedule(callback,20,...args);}
+  return schedule(callback,ms,...args);
+ });
+ const request=await service(t,(_input,_emit,signal)=>new Promise((_resolve,reject)=>{
+  signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+ }));
+ const large={...table,rows:Array.from({length:300},()=>['001','样'.repeat(1200),85])};
+
+ const smallResponse=JSON.parse((await request({owner:'甲',table})).text.trim());
+ const largeResponse=JSON.parse((await request({owner:'甲',table:large})).text.trim());
+ assert.deepEqual(deadlines,[180000,480000]);
+ assert.equal(smallResponse.code,'import_timeout');assert.match(smallResponse.error,/3 分钟/);
+ assert.equal(largeResponse.code,'import_timeout');assert.match(largeResponse.error,/8 分钟.*原表/);
 });

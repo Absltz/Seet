@@ -27,8 +27,19 @@ export function arrivalFrame(progress, config) {
   const v = 1 - u;
   const dx = end.x - start.x;
   const drop = Math.min(viewport.height * 0.2, Math.abs(dx) * 0.25);
-  const control1 = { x: start.x + dx * 0.3, y: start.y + drop };
-  const control2 = { x: end.x - dx * 0.22, y: end.y + drop * 1.25 };
+  // Scale interpolates linearly in u. Bound both Bézier controls at the
+  // corresponding scales so the lower edge stays in frame throughout.
+  const limit = (scale) => config.halfHeightPerScale
+    ? viewport.height - 16 - config.halfHeightPerScale * scale
+    : Infinity;
+  const control1 = {
+    x: start.x + dx * 0.3,
+    y: Math.min(start.y + drop, limit((2 * startScale + endScale) / 3)),
+  };
+  const control2 = {
+    x: end.x - dx * 0.22,
+    y: Math.min(end.y + drop * 1.25, limit((startScale + 2 * endScale) / 3)),
+  };
   return {
     x: v ** 3 * start.x + 3 * v * v * u * control1.x + 3 * v * u * u * control2.x + u ** 3 * end.x,
     y: v ** 3 * start.y + 3 * v * v * u * control1.y + 3 * v * u * u * control2.y + u ** 3 * end.y,

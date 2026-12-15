@@ -340,6 +340,30 @@ export default function App() {
     [dataset, draft, messages, questionHistory, chart, sort, metricKey, tab, view, storedReport, workspaceSource],
   );
   const records = useRecords(user, snapshot, restoreWorkspace);
+  // Let the browser prepare the real chart layout while the hero is idle.
+  const [prepared, setPrepared] = useState(false);
+  useEffect(() => {
+    if (page !== "/home" || !user || !records.ready) {
+      setPrepared(false);
+      return;
+    }
+    const home = document.querySelector(".home-experience");
+    if (!home || !window.requestIdleCallback ||
+        !window.matchMedia("(prefers-reduced-motion: no-preference) and (min-width: 851px)").matches) return;
+    let task;
+    const schedule = () => {
+      task = window.requestIdleCallback(() => {
+        if (home.isConnected && !document.hidden && !home.style.opacity && window.scrollY === 0)
+          setPrepared(true);
+      });
+    };
+    if (home.classList.contains("is-arriving")) home.addEventListener("seet-arrived", schedule, { once: true });
+    else schedule();
+    return () => {
+      home.removeEventListener("seet-arrived", schedule);
+      if (task !== undefined) window.cancelIdleCallback(task);
+    };
+  }, [page, user, records.ready]);
   useEffect(() => {
     const changed = event => {
       const result = event.detail;
@@ -450,6 +474,10 @@ export default function App() {
     },
   });
   async function clear() {
+    if (!dataset && !draft && !pendingImport) {
+      fileRef.current?.click();
+      return;
+    }
     await records.newRecord();
     setSidebar(true);
     inputRef.current?.focus();
@@ -812,10 +840,11 @@ export default function App() {
         <LoginPage navigate={navigate} user={null} onLogin={setUser} />
       </div>
     );
-  if (page === "/home")
-    return (
-      <HomePage navigate={navigate} user={user} accountControls={accountControls} />
-    );
+  const home = page === "/home"
+    ? <HomePage key="home" navigate={navigate} user={user} accountControls={accountControls} />
+    : null;
+  if (home && (!prepared || !records.ready || reportInput || pendingImport || notice || busy))
+    return home;
   if (!records.ready)
     return (
       <WorkbenchSurface mode="workspace-loading">
@@ -882,19 +911,19 @@ export default function App() {
         <LoginPage navigate={navigate} user={user} onLogin={setUser} />
       </div>
     );
-  return (
-    <WorkbenchSurface viewKey={`${tab}:${chart}:${metric?.key}:${analyzed?.rows.length}`}>
+  const workbench = (
+    <WorkbenchSurface preparing={!!home} viewKey={`${tab}:${chart}:${metric?.key}:${analyzed?.rows.length}`}>
       {header}
       <fieldset
-        ref={workspaceRoot}
-        className={`workspace ${sidebar ? "" : "sidebar-closed"}`}
+        ref={home ? null : workspaceRoot}
+        className={`workspace ${sidebar || home ? "" : "sidebar-closed"}`}
         disabled={records.loading}
       >
         <aside className="sidebar" aria-label="数据输入与分析对话" aria-hidden={!sidebar} inert={!sidebar} data-workbench-pane>
           <section className="agent-thread" aria-label="AI 分析助手">
             <header className="composer-agent-heading">
               <div className="assistant-identity">
-                <AICore working={busy} />
+                {home ? <span className="workbench-core" /> : <AICore working={busy} />}
                 <div><h2>AI 分析助手</h2><small className="assistant-model-name">{model}</small></div>
               </div>
               <div className="thread-heading-actions">
@@ -1159,7 +1188,7 @@ export default function App() {
                     ? "核对你的数据"
                     : dataset?.title || "开始一次新的发现"}
                 </h1>
-                {dataset?.source.startsWith("演示") && !draft && (
+                {dataset?.source?.startsWith("演示") && !draft && (
                   <span className="sample-tag">演示数据</span>
                 )}
               </div>
@@ -1738,4 +1767,5 @@ export default function App() {
       )}
     </WorkbenchSurface>
   );
+  return home ? <>{workbench}{home}</> : workbench;
 }

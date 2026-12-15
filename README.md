@@ -30,13 +30,13 @@
 - 按账号隔离保存数据、对话、图表和已生成 PDF；关联删除后整组进入回收站，可在七天内恢复，也可确认后永久删除。
 - 报告主体分析整份数据；AI 归纳该数据下全部已保存的用户输入，在一至两页问题专题中回应。支持 PDF 预览、缩放、翻页和下载。
 
-图表和统计由程序计算，AI 负责理解指令、调用工具和组织解读。报告校验不通过时会修订；仍失败则显示错误，用户也可主动选择程序统计报告，页面会注明其为统计报告。
+图表和统计由程序计算，AI 负责理解指令、调用工具和组织解读。生成报告时，系统会核对分析结果与统计数据。
 
 ## 技术架构
 
 | 层次 | 技术与职责 |
 | --- | --- |
-| 前端 | React、Vite、Recharts、Lucide、react-markdown |
+| 前端 | React、Vite、Recharts、Three.js、GSAP、Lucide、react-markdown |
 | 数据 | 共享 JavaScript 计算模块、Papa Parse、read-excel-file |
 | 后端 | Node.js、Express，提供认证、记录、Agent、语音和报告接口 |
 | AI | 千问、Vercel AI SDK、Zod 校验 |
@@ -48,7 +48,7 @@
 
 ## 安装与运行
 
-需要 **Node.js 22.13 或以上版本**及 npm。调用 AI 时需要能访问千问 API。
+需要 **Node.js 22.13 或以上版本**及 npm。调用 AI 时需要能访问千问 API。仓库不附带账号、业务数据、样例文件或 API 密钥，请使用自己的表格和密钥。
 
 ```bash
 git clone https://github.com/Absltz/Seet.git
@@ -60,7 +60,7 @@ npm run build
 npm start
 ```
 
-打开 [http://127.0.0.1:4373/](http://127.0.0.1:4373/)，首次使用注册自己的账号后登录。
+按模板配置后打开 [http://127.0.0.1:4373/](http://127.0.0.1:4373/)，首次使用注册自己的账号后登录。未设置 `PORT` 时服务默认使用 4173 端口。
 
 Windows 10/11 的 x64、ARM64 电脑也可双击 **启动见数.cmd**。启动脚本优先使用兼容的现有环境，否则联网下载 Node.js 22 LTS 便携版；下载或依赖安装失败时，会提示并自动切换到 `offline/` 内经过 SHA-256 校验的对应架构安装包，无需管理员权限。请保留完整的 `offline/` 文件夹。
 
@@ -97,7 +97,7 @@ npm test
 npm run build
 ```
 
-`npm test` 会先自动构建前端，再执行测试。测试使用模拟 AI 响应和临时数据目录，不消耗真实模型额度；随附 XLSX 在测试中读取，不依赖开发者电脑路径。
+`npm test` 会先构建前端，再执行测试。测试使用模拟 AI 响应和临时目录，在内存中生成 Excel 输入。若要额外验证自己的 XLSX 文件，可用 `SEET_EXTRA_FIXTURES` 指定本地目录。
 
 ## 评审体验
 
@@ -117,9 +117,8 @@ server/report/       报告范围、证据、AI 撰写、PDF 和保存校验
 scripts/             Windows 启动辅助脚本
 offline/             x64 / ARM64 便携环境、项目依赖及校验清单
 tests/               数据、认证、隔离、工具和报告回归测试
-samples/             自动测试读取的输入文件，不在网站中提供示例入口
 assets/fonts/        中文字体及许可证
-public/              网站图标
+public/              网站图标与首页动画的静态插图
 docs/                架构、配置、开发历史与开源参考
 .env                 本地运行配置，自行创建，不提交 Git
 .env.example         不含凭据的变量模板

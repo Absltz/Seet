@@ -8,6 +8,7 @@
 *.cmd text eol=crlf
 *.otf binary
 *.ico binary
+*.webp binary
 *.xlsx binary
 
 *.zip binary

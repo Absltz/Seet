@@ -1,7 +1,9 @@
 .canvas-workbench .main-sheet.import-in-progress{display:flex;flex-direction:column;overflow:hidden;scrollbar-gutter:auto;min-height:0}
+.canvas-workbench .main-sheet.import-in-progress:has(.import-review.is-paused){overflow-y:auto}
 .main-sheet.import-in-progress>.page-heading,.main-sheet.import-in-progress>.error-banner,.main-sheet.import-in-progress>.workspace-footer{flex-shrink:0}
 .canvas-workbench .main-sheet.import-in-progress>.workspace-footer{margin-top:14px;padding:12px 0}
 .import-review{display:flex;flex-direction:column;justify-content:center;flex:1;min-height:0;gap:16px;width:100%;max-width:960px;margin:0 auto;padding:10px 0 2px}
+.import-review.is-paused{flex:1 0 auto}
 .import-review-intro{text-align:center}
 .import-review-eyebrow{display:inline-flex;align-items:center;gap:7px;font-size:11px;color:var(--accent);margin-bottom:9px}
 .import-live-dot{width:5px;height:5px;background:var(--accent);border-radius:50%;box-shadow:0 0 0 4px var(--raised)}
@@ -32,7 +34,7 @@
 .import-review-steps :is(.is-running,.is-waiting) .import-step-marker{border-color:var(--accent);color:var(--accent)}
 .import-review-steps .is-error .import-step-marker{color:var(--error,#9b4433);border-color:var(--error-border,#e7cec3)}
 .import-review-bottom{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:10px;border-top:1px solid var(--line);padding-top:11px;gap:12px;flex-shrink:0}
-.import-review-actions{display:flex;gap:10px;align-items:center;flex-shrink:0}
+.import-review-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;flex-shrink:0}
 .import-review-actions button{font-size:12px;padding:8px 12px;min-height:36px}
 @media(max-height:800px){.import-review{gap:11px;padding:0}.import-review-eyebrow{margin-bottom:5px}.import-review-intro h2{font-size:19px;margin-bottom:5px}.import-flow{height:75px;flex-basis:75px;min-height:40px}.import-file-detail{padding:9px 3px}.import-review-status{padding:11px 15px;min-height:50px}.import-review-steps{gap:9px 18px}.import-review-steps small{font-size:10px}.import-review-bottom{padding-top:8px}.canvas-workbench .main-sheet.import-in-progress>.workspace-footer{margin-top:9px;padding:9px 0}}
 @media(prefers-reduced-motion:reduce){.import-review .spin{animation:none}.import-flow-packet{opacity:.4}}

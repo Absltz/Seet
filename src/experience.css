@@ -10,9 +10,9 @@
   --experience-stage: #e6eddf;
   --experience-sage: #bfcead;
   --experience-lime: #d8e9a3;
-  --experience-dark: #163f31;
+  --experience-dark: #285d4a;
   --experience-on-dark: #f3f6e9;
-  --experience-dark-muted: #b8cbb9;
+  --experience-dark-muted: #d1e1d1;
   --experience-rule: #d4ded1;
   --experience-dark-rule: #416350;
   --experience-chart-light: #85a981;
@@ -714,154 +714,6 @@ body {
   max-width: 28em;
   color: var(--experience-muted);
 }
-.home-report {
-  background: var(--experience-paper);
-  color: var(--experience-ink);
-  overflow: clip;
-  scroll-margin-top: 28px;
-}
-.report-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 100px;
-  min-height: 760px;
-  padding-block: 100px;
-}
-.report-showcase {
-  align-self: center;
-  max-width: 580px;
-  padding-inline: 12px;
-  perspective: 1200px;
-}
-.report-preview-sheet {
-  background: var(--experience-white);
-  color: var(--experience-ink);
-  padding: 34px 32px 40px;
-  border-radius: 5px;
-  transform: rotate(-3deg);
-  transform-origin: center bottom;
-  backface-visibility: hidden;
-  box-shadow: 0 24px 55px rgb(36 49 36 / 12%);
-}
-.report-paper-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-.report-paper-head .seet-brand strong {
-  font-size: 17px;
-}
-.report-paper-head .seet-brand svg {
-  width: 20px;
-  height: 24px;
-}
-.report-paper-head .seet-brand > span {
-  font-size: 16px;
-}
-.report-paper-head > span {
-  font-size: 11px;
-  color: var(--experience-muted);
-}
-.report-preview-sheet > h3 {
-  font-size: 29px;
-  line-height: 1.5;
-  font-weight: 500;
-  letter-spacing: -0.04em;
-  margin-top: 36px;
-}
-.report-preview-sheet > p {
-  margin-top: 12px;
-  font-size: 12px;
-  color: var(--experience-muted);
-}
-.report-paper-metrics {
-  display: flex;
-  gap: 48px;
-  margin-top: 32px;
-}
-.report-paper-metrics span {
-  display: block;
-  font-size: 12px;
-  color: var(--experience-muted);
-}
-.report-paper-metrics strong {
-  display: block;
-  font-size: 28px;
-  margin-top: 5px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.report-paper-metrics small {
-  font-size: 12px;
-}
-.report-preview-sheet .sample-chart {
-  margin-top: 0;
-}
-.report-paper-text h4 {
-  font-size: 14px;
-  font-weight: 500;
-}
-.report-paper-text p {
-  font-size: 12px;
-  line-height: 1.8;
-  color: var(--experience-muted);
-  margin-top: 8px;
-}
-.report-copy {
-  padding-bottom: 0;
-}
-.report-copy h2 {
-  color: var(--experience-ink);
-}
-.report-copy > p {
-  color: var(--experience-muted);
-  margin-top: 28px;
-  font-size: 16px;
-  line-height: 1.9;
-}
-.report-copy ul {
-  list-style: none;
-  padding: 0;
-  margin: 30px 0 36px;
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-}
-.report-copy li {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  color: var(--experience-ink);
-  font-size: 14px;
-}
-.report-copy li svg {
-  color: var(--experience-green);
-}
-@media (max-height: 850px) and (min-width: 761px) {
-  .report-layout {
-    min-height: calc(100svh - 56px);
-    padding-block: clamp(36px, 7.5vh, 64px);
-  }
-  .report-preview-sheet {
-    padding: 28px;
-  }
-  .report-preview-sheet > h3 {
-    font-size: 26px;
-    line-height: 1.4;
-    margin-top: 24px;
-  }
-  .report-paper-metrics {
-    margin-top: 20px;
-  }
-  .report-paper-metrics strong {
-    font-size: 26px;
-  }
-  .report-preview-sheet .sample-chart {
-    max-height: 210px;
-  }
-}
 .home-closing {
   display: flex;
   justify-content: space-between;
@@ -936,8 +788,7 @@ body {
     flex-wrap: wrap;
     gap: 12px;
   }
-  .home-inputs,
-  .report-layout {
+  .home-inputs {
     gap: 50px;
   }
   .login-brand > span:not(.seet-brand) {
@@ -1104,39 +955,6 @@ body {
   .input-methods p {
     font-size: 14px;
   }
-  .report-layout {
-    grid-template-columns: minmax(0, 1fr);
-    padding-block: 64px;
-    gap: 48px;
-  }
-  .report-copy {
-    grid-row: 1;
-    padding-bottom: 0;
-  }
-  .report-copy > p {
-    font-size: 15px;
-    margin-top: 24px;
-  }
-  .report-copy ul {
-    margin-block: 24px;
-  }
-  .report-showcase {
-    width: 100%;
-    max-width: 480px;
-    justify-self: center;
-    padding-inline: 14px;
-  }
-  .report-preview-sheet {
-    padding: 24px 22px;
-  }
-  .report-preview-sheet > h3 {
-    font-size: 26px;
-    margin-top: 28px;
-  }
-  .report-paper-metrics {
-    gap: 35px;
-    margin-top: 24px;
-  }
   .home-closing {
     flex-direction: column;
     align-items: flex-start;
@@ -1269,15 +1087,15 @@ body {
   height: 100%;
 }
 .login-visual .data-island {
-  /* 放大场景，从画框左下角裁出主体；透明文字层始终叠在模型前方。 */
+  /* Place the orbit centre at 32% across and 68% down the login panel. */
   position: absolute;
+  left: -43%;
+  bottom: -24%;
+  width: 150%;
+  height: 112%;
   z-index: 0;
-  left: -40%;
-  bottom: -20vh;
-  width: min(148%, 1420px);
-  height: clamp(600px, 98vh, 1180px);
-  aspect-ratio: auto;
   margin: 0;
+  aspect-ratio: auto;
 }
 .home-header-band,
 .home-hero-band {
@@ -1366,12 +1184,12 @@ body {
     aspect-ratio: 1.25;
   }
   .login-visual .data-island {
-    width: min(146%, 720px);
+    left: -38%;
+    width: 145%;
     height: 440px;
-    left: -40%;
-    bottom: -85px;
-    opacity: 1;
+    bottom: -65px;
   }
+
 }
 
 /* Native Edge reveal is suppressed because this form supplies its own toggle. */
@@ -1400,28 +1218,18 @@ body {
   }
 }
 
-/* 登录场景沿左下画框裁切，主页使用暖白画布。 */
-.login-visual .data-island {
-  left: -43%;
-  bottom: -24vh;
-  width: 150%;
-  height: 112vh;
-  min-height: 600px;
-  max-height: none;
-}
-
-@media (max-width: 760px) {
-  .login-visual .data-island {
-    left: -38%;
-    width: 145%;
-    height: 440px;
-    min-height: 0;
-    bottom: -65px;
-  }
-}
-
 .login-visual-foot {
   margin-top: auto;
+}
+@media (min-width: 761px) {
+  .login-visual::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 86px;
+    background: linear-gradient(transparent, rgb(21 59 44 / 80%) 78%);
+    pointer-events: none;
+  }
 }
 @media (max-width: 760px) {
   .login-visual {
@@ -1436,6 +1244,22 @@ body {
 }
 .home-hero-band {
   overflow: clip;
+  background: var(--experience-paper);
+}
+.home-hero-art .data-sculpture::before {
+  content: "";
+  position: absolute;
+  width: 76%;
+  height: 11%;
+  left: 12%;
+  bottom: -5%;
+  background: radial-gradient(ellipse, rgb(23 52 39 / .115), transparent 68%);
+  transform: translateZ(0) scaleX(var(--shadow-width, 1));
+  will-change: transform, opacity;
+  opacity: var(--shadow-width, 1);
+}
+.home-hero-art .data-sculpture:not(.scene-ready)::before {
+  opacity: 0;
 }
 @media (max-width: 760px) {
   .home-hero-art .island-canvas {
@@ -1457,8 +1281,11 @@ body {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  color: var(--experience-dark-muted);
+  color: var(--experience-muted);
   font-size: 12px;
+}
+.login-visual :is(.scene-loading, .scene-unavailable) {
+  color: var(--experience-dark-muted);
 }
 .scene-loading {
   display: flex;
@@ -1493,6 +1320,10 @@ body {
 }
 .home-experience.is-arriving :is(.home-header-band, .home-hero-band) {
   background: transparent;
+}
+.home-experience.is-arriving :is(.home-header > a, .home-header > nav, .home-header-actions, .home-hero-copy, .home-hero-bottom) {
+  transform: translateZ(0);
+  will-change: transform, opacity;
 }
 .home-experience :is(.scene-loading, .scene-unavailable) {
   color: var(--experience-muted);

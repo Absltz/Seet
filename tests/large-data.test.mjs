@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {fileURLToPath} from 'node:url';
+import {strToU8, zipSync} from 'fflate';
 import read from 'read-excel-file/node';
 import {fromMatrix, validateDataset} from '../src/data.mjs';
 import {dimensionsFor} from '../src/analysis.mjs';
@@ -28,13 +28,28 @@ test('grouping and filtering do not alter the raw table, missing stays missing',
  assert.deepEqual(v.rows.map(r=>r.营业额),[10,20]); assert.equal(d.rows.length,3);
  assert.equal(chartAvailability({...v,rows:[{name:'A',营业额:-1}]},'营业额','pie').ok,false);
 });
-test('provided Excel workbooks preserve every source row and dimension',async t=>{
- const roots=[fileURLToPath(new URL('../samples',import.meta.url))];
- if(process.env.SEET_EXTRA_FIXTURES && fs.existsSync(process.env.SEET_EXTRA_FIXTURES))roots.push(process.env.SEET_EXTRA_FIXTURES);
- for(const root of roots)for(const file of fs.readdirSync(root).filter(f=>f.endsWith('.xlsx'))){
-  const [{data}]=await read(root+'/'+file); const d=fromMatrix(data,file);
+test('Excel workbooks preserve every source row and dimension',async ()=>{
+ // Build a tiny worksheet in memory so a clean checkout needs no local workbooks.
+ const main='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+ const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+ const workbook=zipSync({
+  'xl/workbook.xml':strToU8(`<workbook xmlns="${main}" xmlns:r="${rel}"><sheets><sheet name="Test" sheetId="1" r:id="rId1"/></sheets></workbook>`),
+  'xl/_rels/workbook.xml.rels':strToU8(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`),
+  'xl/worksheets/sheet1.xml':strToU8(`<worksheet xmlns="${main}"><sheetData>
+   <row r="1"><c r="A1" t="inlineStr"><is><t>分类</t></is></c><c r="B1" t="inlineStr"><is><t>数量</t></is></c></row>
+   <row r="2"><c r="A2" t="inlineStr"><is><t>A</t></is></c><c r="B2"><v>0</v></c></row>
+   <row r="3"><c r="A3" t="inlineStr"><is><t>B</t></is></c><c r="B3"><v>2</v></c></row>
+  </sheetData></worksheet>`),
+ });
+ async function check(input,file){
+  const [{data}]=await read(input); const d=fromMatrix(data,file);
   assert.equal(d.rows.length,data.length-1,file); assert.ok(dimensionsFor(d).length>=1,file);
   assert.equal(d.metrics.length+dimensionsFor(d).length,data[0].length,file);
   assert.equal(validateDataset(d).rows.length,d.rows.length,file);
+  return d;
  }
+ const generated=await check(Buffer.from(workbook),'test.xlsx');
+ assert.deepEqual(generated.rows.map(row=>row.数量),[0,2]);
+ const root=process.env.SEET_EXTRA_FIXTURES;
+ if(root) for(const file of fs.readdirSync(root).filter(f=>/\.xlsx$/i.test(f))) await check(root+'/'+file,file);
 });

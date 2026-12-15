@@ -1,7 +1,7 @@
 export const EXHIBIT_COUNT = 3;
 export const HOME_DWELL = 3.5;
 export const HOME_TRANSITION = 0.7;
-export const HOME_MODEL_SCALE = 1.6;
+export const HOME_MODEL_SCALE = 1.24;
 const right = [10 / Math.sqrt(164), -8 / Math.sqrt(164)];
 const front = [8 / Math.sqrt(164), 10 / Math.sqrt(164)];
 // Angle zero is at the viewer's right; positive depth faces the camera.

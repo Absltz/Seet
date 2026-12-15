@@ -1,7 +1,49 @@
 import gsap from "gsap";
+import { HANDOFF_TIME, WORKBENCH_DURATION } from "./workbenchMotion.mjs";
 
 let pending = null;
 export const hasWorkbenchArrival = () => Boolean(pending && !pending.finished);
+
+// Grow the paper from the measured avatar. Bring in the thread only once
+// the paper is almost full size, so the lettering stays legible.
+function panelEntrance(root, avatar) {
+  const sidebar = root.querySelector(".sidebar");
+  const panel = root.querySelector(".main-sheet");
+  const bar = root.querySelector(".topbar");
+  const composer = sidebar.querySelector(".composer");
+  const box = sidebar.getBoundingClientRect();
+  const sheet = panel.getBoundingClientRect();
+  const travel = Math.min(sheet.width * .88, 940);
+  const spring = Math.max(0, Math.min(7, (sheet.left - box.right) * .55));
+  // Animate only the blank sheet. Scaling a panel full of messages forces
+  // expensive re-rasterization on every change of scale.
+  const paper = document.createElement("div");
+  paper.className = "workbench-arrival-paper";
+  paper.setAttribute("aria-hidden", "true");
+  gsap.set(paper, { left: box.left, top: box.top, width: box.width, height: box.height });
+  sidebar.before(paper);
+  const x = avatar.left + avatar.width / 2 - box.left;
+  const y = avatar.top + avatar.height / 2 - box.top;
+  const sequence = gsap.timeline({ paused: true, defaults: { ease: "power3.out" } });
+  sequence
+    .fromTo(bar, { y: -10, opacity: .001 }, { y: 0, opacity: 1, duration: .41 }, 1.23)
+    .fromTo(paper, {
+      transformOrigin: `${x}px ${y}px`, scaleX: avatar.width / box.width,
+      scaleY: avatar.height / box.height, opacity: .001,
+    }, { scaleX: 1, scaleY: 1, opacity: 1, duration: .49, ease: "power4.out" }, 1.48)
+    .fromTo(sidebar, { opacity: .001 }, { opacity: 1, duration: .31 }, 1.73)
+    // Move the full-size sheet through the workspace's right edge. Stop short
+    // of the sidebar even at maximum rebound, regardless of viewport width.
+    .fromTo(panel, { x: travel }, {
+      x: -spring, duration: .42, ease: "power2.out",
+    }, 1.56)
+    .fromTo(panel, { opacity: .001 }, { opacity: 1, duration: .26 }, 1.56)
+    .to(panel, { x: spring * .31, duration: .12, ease: "sine.inOut" }, 1.98)
+    .to(panel, { x: 0, duration: .1, ease: "sine.inOut" }, 2.10)
+    .fromTo(composer, { y: 14, opacity: .001 },
+      { y: 0, opacity: 1, duration: .34 }, 1.86);
+  return { sequence, paper };
+}
 
 // 主页与工作台共用这一张实时画布，落位时不销毁重建模型。
 export function departForWorkbench(surface, commit) {
@@ -20,75 +62,86 @@ export function departForWorkbench(surface, commit) {
   const source = { runtime: detail.runtime, layer, target: null, finished: false };
   pending = source;
   const progress = { value: 0 };
-  let committed = false, deadline;
-  const finish = () => {
-    if (source.finished) return;
-    source.finished = true;
-    clearTimeout(deadline);
-    const target = source.target || document.querySelector(".workbench-core-canvas");
-    if (target) {
-      source.runtime.finishCore(target);
-      if (source.options) source.runtime.attachCore(target, source.options);
-      if (!target.isConnected) source.runtime.suspendCore();
-    }
-    else source.runtime.cancel();
-    if (source.surface?.isConnected) gsap.set(source.surface, { clearProps: "opacity" });
-    layer.remove();
-    if (pending === source) pending = null;
-  };
-  const navigate = () => {
+  const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+  // A resize can commit the route and finish the timeline in one tick.
+  // Let the newly mounted assistant acquire this runtime before clearing pending.
+  const timeline = gsap.timeline({ paused: true, onComplete: () => queueMicrotask(finish) });
+  let committed = false, deadline, entrance;
+  function navigate() {
     if (committed) return;
     committed = true;
     commit();
-    const target = document.querySelector(".workbench-core-canvas");
-    if (target) {
-      source.target = target;
-      source.surface = target.closest(".canvas-workbench");
-      gsap.set(source.surface, { opacity: 0 });
-      source.runtime.configureCoreDestination(target.getBoundingClientRect());
-    } else finish();
-  };
-  // 浏览器隐藏或窗口尺寸变化时直接完成接力，避免导航停在中间状态。
-  const settle = () => { timeline.progress(1); navigate(); finish(); };
-  const onVisibility = () => { if (document.hidden) settle(); };
-  const timeline = gsap.timeline({ onComplete: finish });
-  source.runtime.workspaceFrame(0);
-  const content = surface.querySelectorAll(".home-header, .home-hero-copy, .home-hero-bottom");
-  const homeOpacity = [...content].map(element => gsap.quickSetter(element, "opacity"));
-  // 公转、旧模型退场、切页与新界面显现由同一个连续进度驱动。
-  timeline.to(progress, { value: 1, duration: 2.9, ease: "none", onUpdate: () => {
-    const p = progress.value;
-    if (p >= .4 && !committed) navigate();
-    const reveal = source.runtime.workspaceFrame(p);
-    if (!committed) {
-      const fade = Math.max(0, Math.min(1, (p - .24) / .16));
-      homeOpacity.forEach(set => set(1 - fade * fade * (3 - 2 * fade)));
+    const target = document.querySelector(".canvas-workbench .workbench-core-canvas");
+    if (!target) {
+      finish();
+      return;
     }
-    if (source.surface?.isConnected) source.surface.style.opacity = String(reveal);
-  } });
-  deadline = setTimeout(settle, 5000);
-  const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-  preference.addEventListener("change", settle, { once: true });
-  window.addEventListener("resize", settle, { once: true });
-  document.addEventListener("visibilitychange", onVisibility);
-  const cleanup = () => {
+    source.target = target;
+    source.surface = target.closest(".canvas-workbench");
+    const avatar = target.getBoundingClientRect();
+    source.runtime.configureCoreDestination(avatar);
+    source.surface.inert = true;
+    entrance = panelEntrance(source.surface, avatar);
+  }
+  function cleanup() {
+    source.finished = true;
     clearTimeout(deadline);
     preference.removeEventListener("change", settle);
     window.removeEventListener("resize", settle);
     document.removeEventListener("visibilitychange", onVisibility);
-  };
+    entrance?.sequence.revert();
+    entrance?.paper.remove();
+    if (source.surface) source.surface.inert = false;
+    layer.remove();
+    if (pending === source) pending = null;
+  }
+  function finish() {
+    if (source.finished) return;
+    const target = source.target;
+    if (target) {
+      source.runtime.finishCore(target);
+      if (source.options) source.runtime.attachCore(target, source.options);
+      if (!target.isConnected) source.runtime.suspendCore();
+    } else {
+      timeline.kill();
+      source.runtime.cancel();
+    }
+    cleanup();
+  }
+  function settle() {
+    if (!source.finished) timeline.progress(1);
+  }
+  function onVisibility() {
+    if (document.hidden) settle();
+  }
   source.cancel = () => {
+    if (source.finished) return;
     timeline.kill();
     source.runtime.cancel();
-    source.finished = true;
-    layer.remove();
-    if (source.surface?.isConnected) gsap.set(source.surface, { clearProps: "opacity" });
-    if (pending === source) pending = null;
     cleanup();
   };
-  timeline.eventCallback("onComplete", () => { finish(); cleanup(); });
-  // 导航提交会卸载旧的路由动效；接力仍由这个独立时间线完成。
-  return { kill() { if (!committed) { timeline.kill(); source.runtime.cancel(); layer.remove(); if (pending === source) pending = null; cleanup(); } } };
+  source.runtime.workspaceFrame(0);
+  const button = surface.querySelector(".hero-actions a");
+  timeline
+    .to(button, { y: 3, scale: .978, duration: .12, ease: "power2.out" }, 0)
+    .to(surface, { opacity: 0, duration: .39, ease: "power2.inOut" }, .09)
+    .to(progress, {
+      value: 1, duration: WORKBENCH_DURATION, ease: "none",
+      onUpdate() {
+        const time = progress.value * WORKBENCH_DURATION;
+        if (!committed && time >= HANDOFF_TIME) navigate();
+        if (source.finished) return;
+        source.runtime.workspaceFrame(progress.value);
+        entrance?.sequence.time(time);
+      },
+    }, 0);
+  deadline = setTimeout(settle, 4000);
+  preference.addEventListener("change", settle, { once: true });
+  window.addEventListener("resize", settle, { once: true });
+  document.addEventListener("visibilitychange", onVisibility);
+  timeline.play();
+  // The route commit unmounts the home effect. The workspace now owns the flight.
+  return { kill() { if (!committed) source.cancel(); } };
 }
 
 export async function mountWorkbenchCore(host, options) {

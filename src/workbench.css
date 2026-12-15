@@ -274,6 +274,31 @@
 .workbench-core-canvas canvas { display: block; width: 100%; height: 100%; }
 .workbench-arrival-layer { position: fixed; inset: 0; z-index: 200; pointer-events: none; }
 .workbench-arrival-layer canvas { display: block; width: 100%; height: 100%; }
+.workbench-arrival-paper {
+  position: fixed;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  pointer-events: none;
+}
+.app-frame.canvas-workbench[data-preparing] {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  opacity: .001;
+  pointer-events: none;
+  background: transparent;
+}
+.canvas-workbench[data-preparing] .workspace { background: transparent; }
+/* Keep the actual composited sheets warm without exposing controls or
+   starting the assistant's WebGL canvas while the homepage is active. */
+.canvas-workbench[data-preparing] :is(.topbar, .sidebar, .main-sheet, .composer) {
+  opacity: .001;
+  transform: translateZ(0);
+}
+.canvas-workbench[inert] :is(.topbar, .sidebar, .main-sheet, .composer, .workbench-arrival-paper) {
+  will-change: transform, opacity;
+}
 .canvas-workbench .panel-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 7px 10px; border: 1px solid #cbd8c8; border-radius: 7px; color: var(--accent); background: var(--accent-soft); font-size: 12px; font-weight: 500; flex-shrink: 0; }
 .canvas-workbench .panel-toggle:hover { color: #fff; background: var(--accent); border-color: var(--accent); }
 .canvas-workbench .panel-toggle-open { min-height: 40px; padding-inline: 12px; color: #fff; background: var(--accent); border-color: var(--accent); }

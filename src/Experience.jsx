@@ -15,6 +15,8 @@ import { useGSAP } from "@gsap/react";
 import Brand from "./components/Brand.jsx";
 import DataSculpture from "./components/DataSculpture.jsx";
 import "./experience.css";
+import ReportJourney from "./components/press/ReportJourney.jsx";
+import {values, weekdays} from "./components/press/story.mjs";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger, ScrollToPlugin);
 
@@ -65,7 +67,7 @@ function SectionLink({ href, children, ...props }) {
       return;
     }
     gsap.to(window, {
-      scrollTo: { y: target, offsetY: 28, autoKill: true },
+      scrollTo: { y: target, autoKill: true },
       duration: 0.9,
       ease: "power3.inOut",
       overwrite: "auto",
@@ -136,9 +138,6 @@ export function LoginShell({ children, navigate }) {
     </main>
   );
 }
-
-const values = [120, 150, 90, 180, 210, 280, 230];
-const weekdays = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 
 function SampleChart({ kind }) {
   const root = useRef(null);
@@ -251,34 +250,6 @@ export function HomePage({ navigate, user, accountControls }) {
           yoyo: true,
           ease: "sine.inOut",
         });
-        const report = root.current.querySelector(".report-preview-sheet");
-        const showcase = root.current.querySelector(".report-showcase");
-        const narrow = () => window.matchMedia("(max-width: 760px)").matches;
-        // 只让报告纸旋入，右侧说明保持稳定；从真实画框左边界外进入。
-        gsap.fromTo(report, {
-          x: () => -(showcase.getBoundingClientRect().left + report.offsetWidth * 1.2),
-          y: () => narrow() ? 55 : 110,
-          rotation: () => narrow() ? -17 : -28,
-          rotationY: () => narrow() ? 15 : 32,
-          scale: 0.86,
-          opacity: 0,
-          transformOrigin: "75% 85%",
-        }, {
-          x: 0,
-          y: 0,
-          rotation: -3,
-          rotationY: 0,
-          scale: 1,
-          opacity: 1,
-          ease: "power2.out",
-          scrollTrigger: {
-            trigger: showcase,
-            start: "top bottom",
-            end: "top 18%",
-            scrub: 0.65,
-            invalidateOnRefresh: true,
-          },
-        });
         return () => arrivalCleanup?.();
       });
       return () => media.revert();
@@ -345,79 +316,14 @@ export function HomePage({ navigate, user, accountControls }) {
               <SectionLink
                 className="home-scroll-cue"
                 href="#report"
-                aria-label="向下查看分析报告示例"
+                aria-label="向下查看数据如何生成报告"
               >
                 <ArrowDown size={23} aria-hidden="true" />
               </SectionLink>
             </div>
           </section>
         </div>
-        <section className="home-report" id="report" tabIndex={-1}>
-          <div className="experience-container report-layout">
-            <div
-              className="report-showcase"
-              aria-label="一周咖啡销量分析报告示例"
-            >
-              <div className="report-preview-sheet">
-                <div className="report-paper-head">
-                  <Brand />
-                  <span>分析报告示例</span>
-                </div>
-                <h3>
-                  这一周的销售，
-                  <br />
-                  值得多看一眼。
-                </h3>
-                <p>一周咖啡销量分析</p>
-                <div className="report-paper-metrics">
-                  <div>
-                    <span>一周总销量</span>
-                    <strong>
-                      1,260<small> 杯</small>
-                    </strong>
-                  </div>
-                  <div>
-                    <span>销量最高</span>
-                    <strong>周六</strong>
-                  </div>
-                </div>
-                <SampleChart kind="line" />
-                <div className="report-paper-text">
-                  <h4>从数字到发现</h4>
-                  <p>
-                    周六为一周销量峰值。结合每日趋势，进一步关注周末的备货与排班安排。
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="report-copy">
-              <h2>
-                探索之后，
-                <br />
-                把发现留下来。
-              </h2>
-              <p>
-                结合完整数据与对话中的问题，
-                <br />
-                生成包含图表、结论与建议的分析报告。
-              </p>
-              <ul>
-                <li>
-                  <Check size={18} aria-hidden="true" />
-                  整体分析与问题专题
-                </li>
-                <li>
-                  <Check size={18} aria-hidden="true" />
-                  预览确认，再导出 PDF
-                </li>
-                <li>
-                  <Check size={18} aria-hidden="true" />
-                  与数据一起保存在数据集库
-                </li>
-              </ul>
-            </div>
-          </div>
-        </section>
+        <ReportJourney navigate={navigate} />
         <section
           className="home-discover experience-container"
           id="discover"

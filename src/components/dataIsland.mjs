@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import gsap from "gsap";
 import { createScenePainter } from "./sceneFrame.mjs";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { lightStage } from "./press/studio.mjs";
 import { createExhibits, createAICore } from "./exhibitGeometry.mjs";
 import { arrivalFrame, arrivalFrustum } from "../arrivalMotion.mjs";
 import { workbenchOrbitFrame } from "../workbenchMotion.mjs";
@@ -36,7 +36,7 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
     expiry;
   let mode = coreOnly ? "workspace" : host.closest(".login-visual") ? "login" : "home";
   let active = 0,
-    phase = 0.55,
+    phase = Math.PI / 2,
     elapsed = 0,
     homeClock = 0,
     transitioning = false,
@@ -46,11 +46,10 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
     antialias: true,
     powerPreference: "high-performance",
   });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   renderer.setClearColor(0, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1;
   renderer.domElement.setAttribute("aria-hidden", "true");
   renderer.domElement.dataset.sceneId = crypto.randomUUID();
   host.appendChild(renderer.domElement);
@@ -59,29 +58,17 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
   camera.position.set(8, 7, 10);
   camera.lookAt(0, 1.1, 0);
   const painter = createScenePainter(() => renderer.render(scene, camera));
-  scene.add(new THREE.HemisphereLight(0xf8ffe7, 0x526b5a, 2));
-  const sun = new THREE.DirectionalLight(0xfff7dd, 3);
-  sun.position.set(-3, 9, 6);
-  scene.add(sun);
-  const fill = new THREE.DirectionalLight(0xd8efdf, 1.5);
-  fill.position.set(5, 4, -7);
-  scene.add(fill);
-  const environment = new RoomEnvironment();
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envTarget = pmrem.fromScene(environment, 0.04);
-  scene.environment = envTarget.texture;
-  environment.dispose();
-  pmrem.dispose();
+  const envTarget = lightStage(renderer, scene);
   const exhibits = coreOnly ? [] : createExhibits();
   exhibits.forEach((g) => scene.add(g));
-  const core = createAICore();
+  const core = createAICore(mode === "login");
   scene.add(core);
   const coreLabel = core.children.find(object => object.isSprite);
   const labelFront = camera.getWorldDirection(new THREE.Vector3()).negate().multiplyScalar(.8);
   const labelInverse = new THREE.Quaternion();
   // 标签也参加深度测试，位于模型背面时不会透过另一物体显示。
   function faceCoreLabel() {
-    if (!coreLabel || !(mode === "workspace" || mode === "rendezvous")) return;
+    if (!coreLabel) return;
     coreLabel.material.depthTest = true;
     coreLabel.position.copy(labelFront).applyQuaternion(labelInverse.copy(core.quaternion).invert());
   }
@@ -115,12 +102,28 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
       new CustomEvent("seet-scene-state", { detail: { index: active, mode } }),
     );
   }
+  // Position the guide behind the exhibits along the camera axis so it
+  // follows their projected path at every aspect ratio.
+  const track = mode === "login" ? new THREE.Group() : null;
+  if (track) {
+    const points = Array.from({length: 240}, (_, i) => {
+      const p = orbitPose(0, i * Math.PI / 120);
+      return new THREE.Vector3(p.x, p.y, p.z);
+    });
+    const guide = new THREE.BufferGeometry().setFromPoints(points);
+    const pins = new THREE.BufferGeometry().setFromPoints(points.filter((_, i) => i % 20 === 0));
+    const ink = { color: 0xbfcead, transparent: true, depthWrite: false, toneMapped: false };
+    track.add(new THREE.LineLoop(guide, new THREE.LineBasicMaterial({...ink, opacity: .29})));
+    track.add(new THREE.Points(pins, new THREE.PointsMaterial({...ink, opacity: .68, size: 3})));
+    track.position.copy(labelFront).multiplyScalar(-5);
+    scene.add(track);
+  }
   function orbitLayout() {
     exhibits.forEach((group, i) => {
       const p = orbitPose(i, phase);
       group.position.set(p.x, p.y, p.z);
       group.scale.setScalar(0.56);
-      group.rotation.y = 0.55 + Math.sin(phase * 0.6 + i) * 0.18;
+      group.rotation.y = 0.4 + Math.sin(phase * 0.6 + i) * 0.14;
     });
     active = frontRightExhibit(phase);
     renderer.domElement.dataset.arrivalExhibit = String(active);
@@ -132,7 +135,7 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
       group.visible = i === active;
       group.position.set(0, 1.1, 0);
       group.scale.setScalar(HOME_MODEL_SCALE);
-      group.rotation.y = -0.25;
+      group.rotation.y = 0.27;
     });
     emit();
   }
@@ -145,21 +148,26 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
     });
     return result;
   }
-  // Each exhibit owns its materials so crossfades never change another model's opacity.
-  exhibits.forEach((group) => {
-    const clones = new Map();
-    group.traverse((object) => {
-      if (!object.material) return;
-      if (!clones.has(object.material))
-        clones.set(object.material, object.material.clone());
-      object.material = clones.get(object.material);
-      object.material.transparent = true;
-    });
+  // Independent palettes keep the lens translucent when an exhibit returns.
+  const resting = new Map();
+  [...exhibits, core].forEach(group => {
+    for (const mat of materialsOf(group)) resting.set(mat, {opacity: mat.opacity, transparent: mat.transparent});
   });
+  function setFade(mat, factor) {
+    const base = resting.get(mat);
+    const transparent = base.transparent || factor < 1;
+    if (mat.transparent !== transparent) {
+      mat.transparent = transparent;
+      mat.needsUpdate = true;
+    }
+    mat.opacity = base.opacity * factor;
+  }
   function fade(group, opacity, duration) {
-    materialsOf(group).forEach((material) =>
-      animate(material, { opacity, duration, ease: "sine.inOut" }),
-    );
+    const materials = materialsOf(group);
+    const fade = { factor: 1 };
+    animate(fade, { factor: opacity, duration, ease: "sine.inOut",
+      onUpdate: () => materials.forEach(material => setFade(material, fade.factor)),
+    });
   }
   function enterHome(sourceRect) {
     active = frontRightExhibit(phase);
@@ -183,6 +191,9 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
     homeClock = 0;
     transitioning = true;
     emit();
+    track?.children.forEach(({ material }) => animate(material, {
+      opacity: 0, duration: .35, onComplete: () => { track.visible = false; },
+    }));
     animate(core.scale, {
       x: 0.001,
       y: 0.001,
@@ -230,20 +241,22 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
     active = nextExhibit(active);
     const incoming = exhibits[active];
     const oldYaw = outgoing.rotation.y;
+    const stand = host.closest(".data-sculpture");
     const oldMaterials = materialsOf(outgoing),
       newMaterials = materialsOf(incoming);
     incoming.visible = true;
     incoming.position.set(0, 1.1, 0);
-    incoming.rotation.set(0, -0.45, 0);
+    incoming.rotation.set(0, 0.06, 0);
     const progress = { value: 0 };
     const update = () => {
       const pose = carouselFrame(progress.value);
+      stand?.style.setProperty("--shadow-width", String((pose.outScale + pose.inScale) / HOME_MODEL_SCALE));
       outgoing.scale.setScalar(Math.max(0.001, pose.outScale));
       incoming.scale.setScalar(Math.max(0.001, pose.inScale));
       outgoing.rotation.y = oldYaw + progress.value * 0.15;
-      incoming.rotation.y = -0.45 + pose.incoming * 0.2;
-      oldMaterials.forEach((m) => (m.opacity = pose.outOpacity));
-      newMaterials.forEach((m) => (m.opacity = pose.inOpacity));
+      incoming.rotation.y = 0.06 + pose.incoming * 0.21;
+      oldMaterials.forEach((m) => setFade(m, pose.outOpacity));
+      newMaterials.forEach((m) => setFade(m, pose.inOpacity));
     };
     update();
     emit();
@@ -262,31 +275,32 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
   }
   if (mode === "login") orbitLayout();
   else if (mode === "home") homeLayout();
-  const frameScale = (w, h) => mode === "workspace" ? 3.3 / Math.max(1, Math.min(w, h)) : framingScale(w, h) / (mode === "login" ? 1.12 : 1);
+  const frameScale = (w, h) => mode === "workspace"
+    ? 3.3 / Math.max(1, Math.min(w, h))
+    : framingScale(w, h) / (mode === "login" ? 1.12 : 1);
   function render() {
     // 正常动效由同一个 GSAP 时钟在更新所有姿态后绘制，避免隔帧追赶。
     if (!disposed && !contextLost && !suspended && !ticking) painter.request();
   }
-  function resize() {
+  let pixelRatio = 0;
+  function resize(force = false) {
     if (suspended || disposed || contextLost) return;
-    width = host.clientWidth;
-    height = host.clientHeight;
-    if (!width || !height) return;
+    const w = host.clientWidth, h = host.clientHeight;
+    if (!w || !h) return;
     // Bound the backing buffer when the enlarged login canvas extends past the screen.
-    renderer.setPixelRatio(
-      Math.min(
-        devicePixelRatio || 1,
-        1.5,
-        Math.sqrt(3200000 / (width * height)),
-      ),
-    );
+    const ratio = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(3200000 / (w * h)));
+    if (width !== w || height !== h || pixelRatio !== ratio) {
+      width = w;
+      height = h;
+      pixelRatio = ratio;
+      renderer.setDrawingBufferSize(width, height, ratio);
+    } else if (!force) return;
     Object.assign(camera, arrivalFrustum(
       width, height,
       arrival?.unitsPerPixel ?? frameScale(width, height),
       arrival?.center,
     ));
     camera.updateProjectionMatrix();
-    renderer.setSize(width, height);
     faceCoreLabel();
     painter.drawNow();
   }
@@ -294,6 +308,9 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
     if (disposed || contextLost || suspended || reduced || !visible || document.hidden) return;
     const dt = Math.min(deltaTime / 1000, 0.05);
     elapsed += dt;
+    if (mode === "home" || mode === "login") {
+      for (const exhibit of exhibits) if (exhibit.visible) exhibit.userData.animate?.(elapsed);
+    }
     if (mode === "login") {
       phase += dt * 0.22;
       orbitLayout();
@@ -323,7 +340,7 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
     gsap.ticker.remove(tick);
     ticking = false;
   }
-  const resizeObserver = new ResizeObserver(resize);
+  const resizeObserver = new ResizeObserver(() => resize());
   resizeObserver.observe(host);
   const intersection = new IntersectionObserver((entries) => {
     const entry = entries.find(item => item.target === host);
@@ -361,7 +378,7 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
     host.addEventListener("seet-workbench-capture", captureWorkbench);
     resizeObserver.observe(host);
     intersection.observe(host);
-    resize();
+    resize(true);
     emit();
   }
   function capture(event) {
@@ -387,11 +404,12 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
   }
   const viewFront = camera.getWorldDirection(new THREE.Vector3()).negate();
   function captureWorkbench(event) {
-    if (disposed || reduced || mode !== "home") return;
+    if (disposed || reduced || contextLost || transferring || mode !== "home") return;
     animations.forEach(tween => tween.kill());
     animations.clear();
     // 允许在轮播中途点击：交接当前体积最大的可见模型，保持原有大小。
-    active = exhibits.reduce((best, group, i) => group.visible && group.scale.x > exhibits[best].scale.x ? i : best, active);
+    active = exhibits.reduce((best, group, i) =>
+      group.visible && (!exhibits[best].visible || group.scale.x > exhibits[best].scale.x) ? i : best, active);
     exhibits.forEach((group, i) => {
       if (i !== active && group.visible) fade(group, 0, .14);
     });
@@ -399,22 +417,26 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
     const unitsPerPixel = framingScale(width, height);
     const projected = exhibits[active].position.clone().project(camera);
     const origin = { x: sourceRect.left + (projected.x + 1) * width / 2, y: sourceRect.top + (1 - projected.y) * height / 2 };
-    const startScale = .85;
+    core.userData.toAssistant?.();
+    const startScale = Math.min(1.12, innerHeight * .15 * unitsPerPixel);
     core.scale.setScalar(startScale);
     const sphere = new THREE.Sphere();
     const exhibitRadius = new THREE.Box3().setFromObject(exhibits[active]).getBoundingSphere(sphere).radius / unitsPerPixel;
     const coreRadius = new THREE.Box3().setFromObject(core).getBoundingSphere(sphere).radius / unitsPerPixel;
     workspaceMotion = {
       origin, end: origin, depth: projected.z,
-      exhibitRadius, coreRadius, gap: 36,
+      focus: { x: innerWidth * .52, y: innerHeight * .48 },
+      exhibitRadius, coreRadius,
+      startYaw: exhibits[active].rotation.y,
+      startBank: core.rotation.z,
       startScale, endScale: startScale,
       exhibitScale: exhibits[active].scale.x,
-      exhibitMaterials: [...materialsOf(exhibits[active])].map(material => ({ material, opacity: material.opacity })),
+      exhibitMaterials: [...materialsOf(exhibits[active])].map(material => ({ material, factor: material.opacity / resting.get(material).opacity })),
       coreMaterials: [...materialsOf(core)],
     };
-    workspaceMotion.coreMaterials.forEach(material => { material.transparent = true; material.opacity = 0; });
+    workspaceMotion.coreMaterials.forEach(material => setFade(material, 0));
     arrival = { unitsPerPixel, center: { x: sourceRect.left + width / 2, y: sourceRect.top + height / 2 } };
-    core.visible = true;
+    core.visible = false;
     mode = "rendezvous";
     transferring = true;
     adopted = false;
@@ -424,6 +446,16 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
   }
   host.addEventListener("seet-capture", capture);
   host.addEventListener("seet-workbench-capture", captureWorkbench);
+  // Compile the fade variant alongside the opaque one before the login orbit
+  // starts. The first moving frame can then reuse both programs.
+  if (mode !== "workspace" && !reduced) {
+    for (const mat of resting.keys()) mat.transparent = true;
+    renderer.compile(scene, camera);
+    for (const [mat, base] of resting) {
+      mat.transparent = base.transparent;
+      mat.needsUpdate = true;
+    }
+  }
   resize();
   schedule();
   const api = {
@@ -452,22 +484,27 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
       const pose = workbenchOrbitFrame(progress, workspaceMotion);
       screenPosition(core, pose.core);
       screenPosition(exhibits[active], pose.exhibit);
+      core.visible = pose.appearance > 0;
+      core.userData.orbit.scale.setScalar(pose.orbit);
+      core.rotation.z = workspaceMotion.startBank + pose.bank;
       core.scale.setScalar(pose.coreScale);
-      workspaceMotion.coreMaterials.forEach(material => { material.opacity = pose.appearance; });
+      workspaceMotion.coreMaterials.forEach(material => setFade(material, pose.appearance));
       exhibits[active].scale.setScalar(Math.max(.00001, workspaceMotion.exhibitScale * pose.exhibitScale));
-      exhibits[active].visible = pose.exhibitScale > .001;
-      workspaceMotion.exhibitMaterials.forEach(({ material, opacity }) => { material.opacity = opacity * pose.exhibitOpacity; });
+      exhibits[active].rotation.y = workspaceMotion.startYaw + pose.yaw;
+      exhibits[active].visible = pose.exhibitOpacity > .001;
+      workspaceMotion.exhibitMaterials.forEach(({ material, factor }) => setFade(material, factor * pose.exhibitOpacity));
       faceCoreLabel();
       render();
-      return pose.reveal;
     },
     configureCoreDestination(destination) {
       if (!workspaceMotion) return;
       workspaceMotion.end = { x: destination.left + destination.width / 2, y: destination.top + destination.height / 2 };
-      workspaceMotion.endScale = arrival.unitsPerPixel / (3.3 / Math.min(destination.width, destination.height));
+      workspaceMotion.endScale = arrival.unitsPerPixel * Math.min(destination.width, destination.height) / 3.3;
     },
     finishCore(nextHost) {
       if (disposed) return;
+      core.visible = true;
+      core.userData.orbit.scale.setScalar(1);
       arrival = null;
       workspaceMotion = null;
       mode = "workspace";
@@ -491,6 +528,8 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
         start: arrival.start,
         end: { x: destination.left + destination.width / 2, y: destination.top + destination.height / 2 },
         viewport: { width, height },
+        // Includes the outermost brass pins of the rotating dial.
+        halfHeightPerScale: 2.43 / arrival.unitsPerPixel,
         startScale: arrival.startScale,
         endScale: HOME_MODEL_SCALE * arrival.unitsPerPixel / framingScale(destination.width, destination.height),
       };
@@ -544,7 +583,7 @@ export function createDataIsland(host, labels, { reduced, onFailure, coreOnly = 
       textures.forEach((t) => t.dispose());
       envTarget.dispose();
       renderer.dispose();
-      renderer.forceContextLoss();
+      if (!renderer.getContext().isContextLost()) renderer.forceContextLoss();
       renderer.domElement.remove();
     },
   };

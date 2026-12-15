@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { existsSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const serviceUrl = new URL('../server/importAgent.mjs', import.meta.url);
 const run = async (...args) => {
@@ -19,10 +20,11 @@ async function model(t, replies) {
   const previous = Object.fromEntries(keys.map(k => [k, process.env[k]]));
   const requests = [];
   const server = http.createServer(async (req, res) => {
+    req.setEncoding('utf8');
     let raw = '';
     for await (const part of req) raw += part;
     const body = JSON.parse(raw); requests.push(body);
-    const next = typeof replies === 'function' ? replies(body, requests.length - 1) : replies[requests.length - 1];
+    const next = typeof replies === 'function' ? await replies(body, requests.length - 1) : replies[requests.length - 1];
     if (next?.httpStatus) { res.writeHead(next.httpStatus, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'local-import-test-secret provider debug body' } })); return; }
     const message = next?.function ? { content: null, tool_calls: [next] } : { content: next || '已完成。' };
     res.setHeader('Content-Type', 'application/json');
@@ -64,6 +66,38 @@ test('unit-aware values and explicit missing markers are computed without rewrit
   const result = await run({ table });
   assert.deepEqual(result.dataset.rows.map(r => r.成绩), [80, null, 90]);
   assert.deepEqual(result.dataset.rows.map(r => r.学号), ['001', '002', '003']);
+});
+
+test('接近导入上限的表格可等待首选模型超过原有 30 秒，并使用全部原始行', async t => {
+  const schedule = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (callback, ms, ...args) =>
+    schedule(callback, [30000, 120000].includes(ms) ? ms / 200 : ms, ...args));
+  const responses = [call('interpret_table', { ...mapping, labelColumn: null }), call('configure_view', view), finish];
+  const requests = await model(t, async (_body, index) => {
+    if (index === 0) await delay(300);
+    return responses[index];
+  });
+  const full = { ...table, rows: Array.from({ length: 7688 }, (_, index) => [
+    String(index + 1).padStart(8, '0'), `${index} ${'样本'.repeat(63)}`, index % 100,
+  ]) };
+  assert.ok(JSON.stringify(full).length > 1_100_000 && JSON.stringify(full).length < 1_200_000);
+
+  const events = [];
+  const result = await run({ table: full }, event => events.push(event));
+  assert.equal(result.dataset.rows.length, full.rows.length);
+  assert.deepEqual(JSON.parse(requests[0].messages.find(message => message.role === 'user').content).table, full);
+  assert.equal(requests.length, 3);
+  assert.equal(events.find(event => event.type === 'model').text, '正在调用 qwen-test');
+});
+
+test('小表仍按 30 秒结束超时模型调用，并指出等待的导入步骤', async t => {
+  const schedule = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (callback, ms, ...args) =>
+    schedule(callback, ms === 30000 ? 150 : ms, ...args));
+  await model(t, async () => { await delay(300); return call('interpret_table', mapping); });
+
+  await assert.rejects(() => run({ table }), error => error.statusCode === 408 &&
+    /识别字段/.test(error.publicMessage) && /30 秒/.test(error.publicMessage) && /原表/.test(error.publicMessage));
 });
 
 for (const [label, replies] of [
@@ -123,6 +157,41 @@ test('all roles, percentages, scaled header units and reserved label keys retain
   assert.deepEqual(result.dataset.rows.map(r => r['转化率（%）']), [12.5, null]);
   assert.equal(result.dataset.dimensions[1].type, 'date');
   assert.equal(result.dataset.rows[0].日期, '2026-01-02');
+});
+
+test('评分权重、分数、任务进度和单元格百分号按原表含义分别处理', async t => {
+  const weighted = '章节任务点(40%)', quiz = '章节测验（权重30％）', progress = '课程视频进度', rate = '任务点完成百分比';
+  const raw = { ...table, headers: ['班级', weighted, quiz, progress, rate], rows: [
+    ['甲班', '20', '25', '0/0', '80%'], ['乙班', '40', 0, '3／5', '60％'],
+  ] };
+  const guessed = [
+    { index: 0, role: 'dimension' }, { index: 1, role: 'metric', unit: '分' },
+    { index: 2, role: 'metric', unit: '30%' }, { index: 3, role: 'metric', unit: '%' },
+    { index: 4, role: 'metric', unit: '分' },
+  ];
+  const corrected = guessed.map(column => column.index === 3 ? { index: 3, role: 'dimension' } : column);
+  const requests = await model(t, [call('interpret_table', { columns: guessed, labelColumn: 0 }),
+    call('interpret_table', { columns: corrected, labelColumn: 0 }), call('configure_view', { ...view, metric: weighted }), finish]);
+
+  const result = await run({ table: raw });
+  assert.match(requests[1].messages.find(message => message.role === 'tool').content, /比值.*分类/);
+  assert.deepEqual(result.dataset.metrics, [{ key: weighted, unit: '分' }, { key: quiz, unit: '' }, { key: rate, unit: '%' }]);
+  assert.deepEqual(result.dataset.rows.map(row => [row[weighted], row[quiz], row[progress], row[rate]]), [[20, 25, '0/0', 80], [40, 0, '3／5', 60]]);
+  assert.deepEqual(result.dataset.sourceColumns.map(column => column.header), raw.headers);
+});
+
+test('原表表头优先于模型猜测，但不会合并真实冲突的单位', async t => {
+  const key = '金额（万元）';
+  const raw = { ...table, headers: ['项目', key], rows: [['甲', '1万元'], ['乙', '20000元']] };
+  const roles = { columns: [{ index: 0, role: 'dimension' }, { index: 1, role: 'metric', unit: '元' }], labelColumn: 0 };
+  await model(t, (_body, index) => [call('interpret_table', roles), call('configure_view', { ...view, metric: key }), finish][index % 3]);
+
+  const result = await run({ table: raw });
+  assert.equal(result.dataset.metrics[0].unit, '万元');
+  assert.deepEqual(result.dataset.rows.map(row => row[key]), [1, 2]);
+  const events = [];
+  await assert.rejects(() => run({ table: { ...raw, rows: [['甲', '1万元'], ['乙', '$20']] } }, event => events.push(event)));
+  assert.ok(events.some(event => event.entry?.status === 'error' && /核对字段单位/.test(event.entry.summary)));
 });
 
 test('dimension names retain their supported 60-character limit', async t => {

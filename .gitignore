@@ -5,6 +5,8 @@ dist/
 .env.*
 !.env.example
 .data/
+samples/
+用于测试的数据/
 *.log
 tmp/
 output/

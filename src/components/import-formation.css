@@ -1,0 +1,13 @@
+.import-flow.import-formation {
+  height: clamp(110px, 19vh, 184px);
+  flex-basis: clamp(110px, 19vh, 184px);
+}
+
+.import-formation .formation-ray,
+.import-formation .formation-core-light { opacity: .18; }
+.import-formation .formation-paper-ink { opacity: .65; }
+.import-formation .formation-cell { opacity: 0; }
+
+@media (max-height: 800px) {
+  .import-flow.import-formation { height: 100px; flex-basis: 100px; }
+}
