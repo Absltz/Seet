@@ -1,7 +1,7 @@
 import {useEffect, useLayoutEffect, useState} from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import {Check, Info} from 'lucide-react';
+import {ArrowUpRight, Check, Info} from 'lucide-react';
 import './assistant-reply.css';
 
 const markdownPlugins = [remarkGfm];
@@ -10,7 +10,7 @@ const markdownComponents = {
 };
 
 /** 只推进新回复的显示，message.text 始终保留供保存和后续对话使用的完整正文。 */
-export default function AssistantReply({message, presentation, onProgress}) {
+export default function AssistantReply({message, presentation, onProgress, onAsk, disabled}) {
   const [animate] = useState(() => Boolean(
     presentation && !presentation.started &&
     !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -69,6 +69,16 @@ export default function AssistantReply({message, presentation, onProgress}) {
             </li>
           ))}</ol>
         </details>
+      )}
+      {complete && onAsk && message.followUps?.length > 0 && (
+        <div className="next-questions" role="group" aria-label="选择问题直接发送">
+          <span>继续追问</span>
+          {message.followUps.map(q => (
+            <button type="button" key={q} disabled={disabled} onClick={() => onAsk(q)}>
+              <span>{q}</span><ArrowUpRight size={16} aria-hidden="true"/>
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );

@@ -1,3 +1,4 @@
+import { cleanQuestions } from './followUps.mjs';
 import { Router } from "express";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
@@ -43,7 +44,8 @@ function validateWorkspace(value) {
             status: e.status === "success" ? "success" : "error",
           }))
       : [];
-    return { role: m.role, text: m.text, ...(trace.length ? { trace } : {}) };
+    const followUps = m.role === 'assistant' ? cleanQuestions(m.followUps) : [];
+    return { role: m.role, text: m.text, ...(followUps.length ? {followUps} : {}), ...(trace.length ? { trace } : {}) };
   });
   if (value.source != null && (typeof value.source !== 'object' || Array.isArray(value.source) || !value.source.sheetId && !value.source.projectId))
     throw new Error('invalid workspace source');

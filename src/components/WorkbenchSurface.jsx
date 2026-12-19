@@ -52,8 +52,8 @@ export default function WorkbenchSurface({ children, viewKey, mode = "workbench"
     if (preparing || mode !== "workbench" || hasWorkbenchArrival()) return;
     const media = gsap.matchMedia();
     media.add("(prefers-reduced-motion: no-preference)", () => {
-      gsap.fromTo("[data-workbench-pane]", { y: 10, opacity: 0 }, {
-        y: 0, opacity: 1, duration: 0.42, stagger: 0.06,
+      gsap.fromTo("[data-workbench-pane]", { y: 6, opacity: 0.6 }, {
+        y: 0, opacity: 1, duration: 0.24, stagger: 0.035,
         ease: "power2.out", clearProps: "transform,opacity",
       });
     });
@@ -64,7 +64,7 @@ export default function WorkbenchSurface({ children, viewKey, mode = "workbench"
     if (preparing || mode !== "workbench" || hasWorkbenchArrival()) return;
     const media = gsap.matchMedia();
     media.add("(prefers-reduced-motion: no-preference)", () => {
-      const result = root.current?.querySelector(".analysis-body, .data-panel, .report-panel");
+      const result = root.current?.querySelector(".analysis-body, .data-panel, .report-panel, .report-overview");
       if (result) gsap.fromTo(result, { opacity: 0.65, y: 4 }, {
         opacity: 1, y: 0, duration: 0.24, ease: "power2.out",
         clearProps: "transform,opacity", overwrite: "auto",

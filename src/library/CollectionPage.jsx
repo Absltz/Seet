@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Columns3, FileSpreadsheet, History, LoaderCircle, Plus, Rows3, Search, Trash2, Upload, X } from 'lucide-react';
-import { apiRequest } from '../api.mjs';
+import { readWorkspacePage } from '../workspaceRead.mjs';
 import { useAssetDeletion } from '../components/AssetDeletion.jsx';
 import './collection-page.css';
 
@@ -66,7 +66,7 @@ export default function CollectionPage({ user, activeId, onOpen, onUpload, onBus
     const abort = new AbortController(); controller.current = abort;
     setData(previous => ({ owner, items: previous.owner === owner ? previous.items : [], loading: true, error: '' }));
     try {
-      const result = await apiRequest('/api/collection', undefined, { headers: { 'X-Workspace-Owner': encodeURIComponent(owner) }, signal: AbortSignal.any([abort.signal, AbortSignal.timeout(50000)]) });
+      const result = await readWorkspacePage(owner, '/api/collection', AbortSignal.any([abort.signal, AbortSignal.timeout(50000)]));
       if (mounted.current && generation.current === token && !abort.signal.aborted && currentOwner.current === owner) setData({ owner, items: Array.isArray(result.items) ? result.items : [], loading: false, error: '' });
     } catch (error) {
       if (mounted.current && generation.current === token && !abort.signal.aborted && currentOwner.current === owner) setData(previous => ({ ...previous, loading: false, error: error.message || '数据收集暂时无法读取，请重试。' }));

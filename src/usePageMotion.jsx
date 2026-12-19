@@ -23,20 +23,20 @@ export function usePageMotion(page) {
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     )
       return;
-    // 内页只淡入内容，持续存在的页签不能随整个页面闪烁。
+    // 内页轻移淡入内容，持续存在的页签不能随整个页面闪烁。
     const frame = document.getElementById("root")?.firstElementChild;
     const surface = frame?.classList.contains("workspace-chrome")
       ? frame.querySelector(".workspace, main, .auth-loading") : frame;
-    if (!surface) return;
+    if (!surface || surface.classList.contains('workspace')) return;
     const context = gsap.context(() => {
       gsap.fromTo(
         surface,
-        { opacity: 0 },
+        { opacity: 0.7, y: 5 },
         {
-          opacity: 1,
-          duration: 0.3,
+          opacity: 1, y: 0,
+          duration: 0.18,
           ease: "power2.out",
-          clearProps: "opacity",
+          clearProps: "opacity,transform",
         },
       );
     });

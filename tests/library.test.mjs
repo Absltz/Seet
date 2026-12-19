@@ -104,6 +104,9 @@ test("library APIs protect, validate and persist account assets", async (t) => {
     const saved = await req("/api/library/board", "PUT", { revision: snapshotB.revision, items: [newer] }, clientB);
     assert.equal(saved.status, 200);
     assert.deepEqual(await saved.json(), { items: [newer], revision: 1 });
+    const recheck = revision => req('/api/library/board', 'GET', undefined, clientA, { 'X-Board-Revision': String(revision) }).then(r => r.json());
+    assert.deepEqual(await recheck(1), { unchanged: true, revision: 1 });
+    assert.deepEqual(await recheck(0), { items: [newer], revision: 1 });
     const stale = await req("/api/library/board", "PUT", { revision: snapshotA.revision, items: [] }, clientA);
     assert.equal(stale.status, 409);
     assert.deepEqual(await stale.json(), { error: "看板已在其他页面更新，请重新载入后再保存。" });

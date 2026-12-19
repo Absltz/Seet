@@ -134,7 +134,7 @@ app.post(["/api/extract", "/api/chat"], auth.requireAuth, async (req, res) => {
 });
 const dist = fileURLToPath(new URL("../dist", import.meta.url));
 app.use(express.static(dist));
-app.get(["/", "/home", "/help", "/login", "/history", "/datasets", "/boards", "/reports", "/sheets"], (_, res) =>
+app.get(["/", "/home", "/help", "/login", "/history", "/datasets", "/boards", "/reports", "/sheets", "/trash"], (_, res) =>
   res.sendFile(dist + "/index.html"),
 );
 app.use((err, req, res, next) =>

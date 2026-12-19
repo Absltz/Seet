@@ -10,6 +10,8 @@ function DataTable({
   onChange,
   editing = false,
   limit,
+  highlight,
+  indexes,
 }) {
   const [page, setPage] = useState(0),
     size = 50,
@@ -40,6 +42,13 @@ function DataTable({
       scrollFrame.current = null;
     };
   }, [dataset, virtualized, syncWindow]);
+
+  useLayoutEffect(() => {
+    if (!highlight) return;
+    const wrap = wrapRef.current;
+    const column = wrap.querySelector('th.evidence-field');
+    if (column) wrap.scrollLeft = column.offsetLeft - (wrap.clientWidth - column.offsetWidth) / 2;
+  }, [highlight, dataset]);
 
   function handleScroll() {
     if (scrollFrame.current !== null) return;
@@ -88,11 +97,12 @@ function DataTable({
           {virtualized && <colgroup>{columnWidths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>}
           <thead>
             <tr>
+              {indexes && <th className="evidence-index">原序号</th>}
               {fields.map((d) => (
                 <th key={d.key} title={virtualized ? d.label || d.key : undefined}>{d.label || d.key}</th>
               ))}
               {dataset.metrics.map((m) => (
-                <th className="num" key={m.key} title={virtualized ? `${m.key}${m.unit ? ` / ${m.unit}` : ""}` : undefined}>
+                <th className={m.key === highlight ? 'num evidence-field' : 'num'} key={m.key} title={virtualized ? `${m.key}${m.unit ? ` / ${m.unit}` : ""}` : undefined}>
                   {m.key}
                   {m.unit && <span className="table-unit"> / {m.unit}</span>}
                 </th>
@@ -103,6 +113,7 @@ function DataTable({
             {virtualized && start > 0 && <tr className="data-table-spacer" aria-hidden="true"><td colSpan={columnWidths.length} style={{ height: start * TABLE_ROW_HEIGHT }} /></tr>}
             {rows.map((r, i) => (
               <tr key={start + i} data-row-index={virtualized ? start + i : undefined} aria-rowindex={virtualized ? start + i + 2 : undefined}>
+                {indexes && <td className="evidence-index">{indexes.get(r)}</td>}
                 {fields.map((d) => (
                   <td key={d.key}>
                     {editing ? (
@@ -122,7 +133,7 @@ function DataTable({
                   </td>
                 ))}
                 {dataset.metrics.map((m) => (
-                  <td className="num" key={m.key}>
+                  <td className={m.key === highlight ? 'num evidence-field' : 'num'} key={m.key}>
                     {editing ? (
                       <input
                         type="number"
@@ -136,7 +147,7 @@ function DataTable({
                     ) : virtualized ? (
                       <span className="data-table-cell" title={r[m.key] == null ? undefined : String(r[m.key])}>{r[m.key] == null ? "—" : previewNumberFormat.format(r[m.key])}</span>
                     ) : (
-                      format(r[m.key])
+                      m.key === highlight && r[m.key] !== null ? String(r[m.key]) : format(r[m.key])
                     )}
                   </td>
                 ))}

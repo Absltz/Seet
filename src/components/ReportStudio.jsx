@@ -13,7 +13,7 @@ import {
   Plus,
 } from "lucide-react";
 import { requestReport } from "../reportApi.mjs";
-import DataProcessingFlow from './DataProcessingFlow.jsx';
+import ReportAssembly from './ReportAssembly.jsx';
 import {reportProgress} from './reportProgress.mjs';
 import "../report.css";
 function PdfPreview({ bytes, onReady }) {
@@ -268,10 +268,7 @@ export default function ReportStudio({ input, onClose, initialResult, onResult, 
               <h1 id="report-loading-title">{loadingProgress.statistical ? "正在生成统计分析报告" : "正在把数据，整理成分析报告"}</h1>
               <p>从原始数据到分析结论，每一步完成后都会在这里更新。</p>
             </div>
-            <figure className="report-flow-figure">
-              <DataProcessingFlow working className="report-flow" label={loadingProgress.statistical ? 'Σ' : 'AI'}/>
-              <figcaption><span>原始数据</span><span>{loadingProgress.statistical ? '统计核算' : 'AI 分析'}</span><span>报告图表</span></figcaption>
-            </figure>
+            <ReportAssembly stage={loadingProgress.stage} statistical={loadingProgress.statistical}/>
             <div className="report-progress-status" role="status" aria-live="polite" aria-atomic="true">
               <LoaderCircle size={18} className="spin" aria-hidden="true"/>
               <div><span>当前进度</span><strong>{progress.text}</strong></div>

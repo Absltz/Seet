@@ -1,5 +1,6 @@
 import {
   ResponsiveContainer,
+  usePlotArea,
   BarChart,
   Bar,
   LineChart,
@@ -12,11 +13,52 @@ import {
   Pie,
   Cell,
 } from "recharts";
+import { PlotTransition } from './AnalysisMotion.jsx';
 import ChartRange from './ChartRange.jsx';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { format } from "../format.mjs";
 import { chartAvailability } from "../analysis.mjs";
 import { chartAxisLayout, chartSeriesRows, chartSourceRows, chartTimelineRows, stableTimelineRows } from '../chartInteraction.mjs';
+// The X axis uses one equal-width band per displayed row. Fill the empty
+// part of each band behind the bars without covering axes or the range brush.
+function BarHitBands({rows, pick}) {
+  const area = usePlotArea();
+  if (!area?.width || !area.height || !rows.length) return null;
+  const width = area.width / rows.length;
+  return <g className="bar-hit-bands" fill="transparent" cursor="pointer" aria-hidden="true">
+    {rows.map((row, index) => (
+      <rect key={index} x={area.x + index * width} y={area.y}
+        width={width} height={area.height} onClick={() => pick(row)} />
+    ))}
+  </g>;
+}
+
+// Recharts can replace the SVG paths during the first layout. Keep the
+// entrance on the viewport until the bars settle, then ignore later resizes.
+function useBarEntrance(viewport, showingBars) {
+  useLayoutEffect(() => {
+    const root = viewport.current;
+    if (!showingBars || !root || document.hidden ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    root.classList.add('bars-entering');
+    // A saved chart can be mounted behind the homepage indefinitely.
+    // Start the cleanup clock only once a visible bar actually starts.
+    let timer;
+    const finish = () => root.classList.remove('bars-entering');
+    function started(event) {
+      if (event.animationName !== 'seet-grow-bar') return;
+      root.removeEventListener('animationstart', started);
+      timer = setTimeout(finish, 850);
+    }
+    root.addEventListener('animationstart', started);
+    return () => {
+      root.removeEventListener('animationstart', started);
+      clearTimeout(timer);
+      finish();
+    };
+  }, [viewport, showingBars]);
+}
+
 export default function ChartView({ data, metric, type, interaction = null }) {
   const colors = [
     "var(--accent)",
@@ -34,6 +76,7 @@ export default function ChartView({ data, metric, type, interaction = null }) {
   const timeline = stableTimelineRows(timelineRef.current, overview);
   timelineRef.current = timeline;
   const viewport = useRef(null);
+  useBarEntrance(viewport, type === 'bar' && available.ok);
   const [viewportWidth, setViewportWidth] = useState(0);
   useEffect(() => {
     const element = viewport.current;
@@ -42,7 +85,14 @@ export default function ChartView({ data, metric, type, interaction = null }) {
     observer.observe(element);
     return () => observer.disconnect();
   }, [available.ok]);
-  const valueLabelWidth = Math.min(120, Math.max(48, ...rows.map(row => format(row.value).length * 7 + 16)));
+  const valueLabelWidth = useMemo(() => {
+    let width = 48;
+    for (const row of rows) {
+      width = Math.max(width, format(row.value).length * 7 + 16);
+      if (width >= 120) return 120;
+    }
+    return width;
+  }, [rows]);
   const axisLayout = chartAxisLayout(rows, viewportWidth, valueLabelWidth);
   const scrollable = type !== 'pie' && axisLayout.minWidth > viewportWidth + 1;
   const enabled = !!interaction && !interaction.disabled;
@@ -112,7 +162,7 @@ export default function ChartView({ data, metric, type, interaction = null }) {
         tabIndex={scrollable ? 0 : undefined}
         aria-label={`${metric.key}${chartType === "line" ? "折线图" : chartType === "pie" ? "占比图" : "柱状图"}，完整数值见下方数据表`}
       >
-        <div className="chart-stage" style={{ width: chartType === 'pie' ? '100%' : axisLayout.minWidth, height: '100%' }}>
+        <PlotTransition type={chartType} rows={rows} active={!!interaction} metric={metric.key} selection={interaction?.selection} style={{ width: chartType === 'pie' ? '100%' : axisLayout.minWidth, height: '100%' }}>
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           {chartType === "line" ? (
             <LineChart {...common}>
@@ -162,6 +212,7 @@ export default function ChartView({ data, metric, type, interaction = null }) {
           ) : (
             <BarChart {...common}>
               {axis}
+              {enabled && <BarHitBands rows={rows} pick={pick}/>}
               <Bar
                 dataKey="value"
                 fill="var(--accent)"
@@ -171,12 +222,18 @@ export default function ChartView({ data, metric, type, interaction = null }) {
                 minPointSize={interaction ? 3 : 0}
                 onClick={enabled ? entry => pick(entry?.payload) : undefined}
               >
-                {interaction && rows.map((row, i) => <Cell key={i} fillOpacity={selected(row) ? 1 : .2} />)}
+                {rows.map((row, i) => (
+                  <Cell key={i} fillOpacity={selected(row) ? 1 : .2}
+                    style={{
+                      transformBox:'fill-box', transformOrigin:row.value < 0 ? 'center top' : 'center bottom',
+                      '--bar-delay': Math.min(32, 180 / Math.max(1, rows.length - 1)) * i + 'ms',
+                    }}/>
+                ))}
               </Bar>
             </BarChart>
           )}
         </ResponsiveContainer>
-        </div>
+        </PlotTransition>
       </div>
       {scrollable && <p className="chart-scroll-hint">横向滚动查看全部分类，悬停图形查看完整数值。</p>}
       {interaction?.dimension?.type === 'date' && timeline.length > 1 && chartType !== 'pie' && <ChartRange rows={timeline} interaction={interaction} />}

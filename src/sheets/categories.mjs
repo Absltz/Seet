@@ -10,8 +10,18 @@ export function rawCategories(table,dataset) {
   if(declared){if(table.headers[declared.index]===declared.header)index=declared.index;}
   else {const key=field.key==='name'?'分类':field.key;index=table.headers.indexOf(key);}
   if(index<0)return [];
-  const counts=new Map();for(const row of table.rows){const value=row[index],token=valueToken(value);const entry=counts.get(token);if(entry)entry.count++;else counts.set(token,{token,value,label:valueLabel(value),count:1});}
-  return [{key:field.key,label:table.headers[index],index,type:field.type,values:[...counts.values()]}];
+  // Column names are needed immediately; only an opened menu needs counts.
+  let values;
+  return [{key:field.key,label:table.headers[index],index,type:field.type,get values() {
+   if(values)return values;
+   const counts=new Map();
+   for(const row of table.rows){
+    const value=row[index],token=valueToken(value),entry=counts.get(token);
+    if(entry)entry.count++;
+    else counts.set(token,{token,value,label:valueLabel(value),count:1});
+   }
+   return values=[...counts.values()];
+  }}];
  });
 }
 export function filteredIndexes(table,fields,selections={},textQuery='') {

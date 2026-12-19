@@ -135,7 +135,10 @@ export function libraryRouter() {
   router.delete('/datasets/:id', handle(req => createAssetLifecycle().remove(req.user,'dataset',req.params.id,req.body?.token)));
   router.get("/board", handle(async req => {
     const state = await load(req.user);
-    return { items: state.items, revision: state.boardRevision || 0 };
+    const revision = state.boardRevision || 0;
+    if (req.get("X-Board-Revision") === String(revision))
+      return { unchanged: true, revision };
+    return { items: state.items, revision };
   }));
   router.put("/board", handle(async req => {
     const revision = req.body?.revision;

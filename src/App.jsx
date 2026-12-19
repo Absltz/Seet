@@ -62,14 +62,31 @@ import { useVoiceInput } from "./useVoiceInput.jsx";
 import {captureSourceFile} from './sheets/sourceFile.mjs';
 import { useAssetDeletion } from './components/AssetDeletion.jsx';
 import ReportStudio from "./components/ReportStudio.jsx";
-import { format } from "./format.mjs";
+import MetricSummary, { EvidenceRows } from './components/MetricSummary.jsx';
+import { useAnalysisMotion, paperPosition } from './components/AnalysisMotion.jsx';
 import { reportKeyFor, serializeReport, restoreReport } from "./reportState.mjs";
 import {questionHistoryFor} from './conversationHistory.mjs';
-const ChartView = lazy(() => import("./components/ChartView.jsx"));
-const LibraryPages = lazy(() => import("./library/LibraryPages.jsx"));
-const CollectionPage = lazy(() => import('./library/CollectionPage.jsx'));
-const SpreadsheetPage = lazy(() => import('./sheets/SpreadsheetPage.jsx'));
-const TrashPage = lazy(() => import('./components/TrashPage.jsx'));
+import { cancelWorkspaceIntent, prepareWorkspaceRead, resetWorkspaceReads } from './workspaceRead.mjs';
+const loadCharts = () => import('./components/ChartView.jsx');
+const loadLibrary = () => import('./library/LibraryPages.jsx');
+const loadPages = {
+  '/': loadCharts,
+  '/boards': loadLibrary,
+  '/reports': loadLibrary,
+  '/datasets': () => import('./library/CollectionPage.jsx'),
+  '/sheets': () => import('./sheets/SpreadsheetPage.jsx'),
+  '/trash': () => import('./components/TrashPage.jsx'),
+};
+const ChartView = lazy(loadCharts);
+const LibraryPages = lazy(loadLibrary);
+const CollectionPage = lazy(loadPages['/datasets']);
+const SpreadsheetPage = lazy(loadPages['/sheets']);
+const TrashPage = lazy(loadPages['/trash']);
+
+function warmPage(page) {
+  loadPages[page]?.().catch(() => {});
+  if (page === '/boards') loadCharts().catch(() => {});
+}
 import DataTable from "./components/DataTable.jsx";
 import ChartBoundary from "./components/ChartBoundary.jsx";
 import WorkbenchSurface, { AICore } from "./components/WorkbenchSurface.jsx";
@@ -118,6 +135,7 @@ export default function App() {
   const [tab, setTab] = useState(
     () => new URLSearchParams(location.search).get("tab") || "chart",
   );
+  const [inspection, setInspection] = useState(null);
   const [chart, setChart] = useState("bar"),
     [sort, setSort] = useState(false),
     [editing, setEditing] = useState(false);
@@ -129,6 +147,7 @@ export default function App() {
   const workspaceRoot = useRef(null);
   const [sidebar, setSidebar] = useSidebarMotion(workspaceRoot, page);
   const leaveHome = usePageMotion(page);
+  const motion = useAnalysisMotion(dataset);
   const [authPending, setAuthPending] = useState(true);
   const [previous, setPrevious] = useState(null);
   const [assetBusy, setAssetBusy] = useState(false);
@@ -138,6 +157,7 @@ export default function App() {
     window.dispatchEvent(new CustomEvent('seet:owner-change', {detail:{owner:user?.username}}));
     setSheetIncoming(null);
     setPendingImport(null);
+    return resetWorkspaceReads;
   }, [user?.username]);
   const [aiState, setAIState] = useState("checking"),
     [model, setModel] = useState("qwen3.8-flash"),
@@ -271,6 +291,8 @@ export default function App() {
     () => (analyzed && metric ? summarize(analyzed, metric.key) : null),
     [analyzed, metric],
   );
+  useEffect(() => { setInspection(null); }, [filteredSource, metricKey, page]);
+  useEffect(() => { if (tab !== 'data') setInspection(null); }, [tab]);
   const headline = useMemo(() => stats && metric ? metricHeadline(dataset,view,metric.key,stats) : null,[dataset,view,metric,stats]);
   const chartData = useMemo(
     () =>
@@ -291,8 +313,8 @@ export default function App() {
     ...analyzed,
     rows: sort ? [...analyzed.rows].sort((a, b) => (b[metric.key] ?? -Infinity) - (a[metric.key] ?? -Infinity)) : analyzed.rows,
   } : null, [analyzed, metric, sort]);
-  const say = (value, {animate = false, trace} = {}) => {
-    const message = {role: 'assistant', text: value, ...(trace?.length ? {trace} : {})};
+  const say = (value, {animate = false, trace, followUps} = {}) => {
+    const message = {role: 'assistant', text: value, ...(followUps?.length ? {followUps} : {}), ...(trace?.length ? {trace} : {})};
     if (animate) replyPresentations.current.set(message, {id: crypto.randomUUID(), started: false});
     setMessages(items => [...items, message].slice(-100));
   };
@@ -340,6 +362,33 @@ export default function App() {
     [dataset, draft, messages, questionHistory, chart, sort, metricKey, tab, view, storedReport, workspaceSource],
   );
   const records = useRecords(user, snapshot, restoreWorkspace);
+  const sheetId = workspaceSource?.sheetId || (draft || dataset)?.sourceSheetId;
+  const preparePage = useCallback((target, read) => {
+    if (!read) return warmPage(target);
+    if (!busy && !assetBusy && !editing && records.ready && !records.loading &&
+        ['saved', 'idle'].includes(records.status)) {
+      prepareWorkspaceRead(user?.username, target, sheetId);
+    }
+  }, [user?.username, sheetId, busy, assetBusy, editing, records.ready, records.loading, records.status]);
+  useEffect(() => {
+    if (busy || assetBusy || records.status === 'saving') cancelWorkspaceIntent();
+  }, [busy, assetBusy, records.status]);
+  // Load page code one chunk at a time while idle. Account reads wait for intent.
+  const inWorkspace = !!loadPages[page];
+  useEffect(() => {
+    if (!user || !records.ready || !inWorkspace || !window.requestIdleCallback || navigator.connection?.saveData) return;
+    const pages = ['/reports', '/datasets', '/trash', '/sheets', '/'];
+    let task;
+    function next() {
+      if (!pages.length) return;
+      task = window.requestIdleCallback(() => {
+        const path = pages.shift();
+        loadPages[path]().then(next, next);
+      });
+    }
+    next();
+    return () => { pages.length = 0; window.cancelIdleCallback(task); };
+  }, [inWorkspace, user, records.ready]);
   // Let the browser prepare the real chart layout while the hero is idle.
   const [prepared, setPrepared] = useState(false);
   useEffect(() => {
@@ -368,6 +417,7 @@ export default function App() {
     const changed = event => {
       const result = event.detail;
       if (result.owner !== ownerRef.current) return;
+      resetWorkspaceReads();
       setSheetIncoming(null);
       setReportInput(null);
       setAssetRevision(value => value + 1);
@@ -405,7 +455,14 @@ export default function App() {
   function generateReport() { openReport(false, Boolean(savedReport)); }
   async function openAssets(target) {
     if (busy || assetBusy || editing || records.loading) return;
-    try { await records.saveNow(); navigate(target); }
+    const owner = user.username;
+    warmPage(target);
+    try {
+      await records.saveNow();
+      if (ownerRef.current !== owner) return;
+      if (target !== page) prepareWorkspaceRead(owner, target, sheetId);
+      navigate(target);
+    }
     catch (e) { setNotice(e.message); }
   }
   async function openCollectionItem(item, target) {
@@ -439,7 +496,10 @@ export default function App() {
         createdAt: new Date().toISOString(),
       };
       await apiRequest("/api/library/board", { owner, revision, items: [...items, item] }, { method: "PUT" });
-      if (ownerRef.current === owner) setNotice("图表已加入分析看板，继续提问可保存更多视角");
+      if (ownerRef.current === owner) {
+        setNotice("图表已加入分析看板，继续提问可保存更多视角");
+        motion.flyToBoard();
+      }
     } catch (e) { if (ownerRef.current === owner) setNotice(e.message); }
     finally { setAssetBusy(false); }
   }
@@ -518,10 +578,11 @@ export default function App() {
       if (token !== version.current || ownerRef.current !== owner) return;
       if (result.model) setModel(result.model);
       const data = { ...validateDataset(result.dataset), source: result.dataset.source || table.source, ...(table.projectId?{projectId:table.projectId}:{}), ...(job.sheetId?{sourceSheetId:job.sheetId}:{}) };
+      motion.origin.current = paperPosition();
       setDataset(data); setDraft(null); setView(result.view); setMetricKey(result.metricKey);
       setChart(result.chart); setSort(result.sort); setTab('chart'); setStoredReport(null);
       setPendingImport(null); setAIState('success'); setAgentSteps([]); setAgentStatus('');
-      say(result.answer, {animate: true, trace: result.trace});
+      say(result.answer, {followUps: result.followUps, animate: true, trace: result.trace});
       return true;
     } catch (error) {
       if (token === version.current && ownerRef.current === owner) {
@@ -601,7 +662,7 @@ export default function App() {
       if (fileRef.current) fileRef.current.value = "";
     }
   }
-  async function submit(e, value = text) {
+  async function submit(e, value = text, preserveDraft = false) {
     e?.preventDefault();
     if (!value.trim() || busy || editing || records.loading) return;
     if (pendingImport) {
@@ -615,7 +676,7 @@ export default function App() {
     setError("");
     setMessages((m) => [...m, { role: "user", text: prompt }].slice(-100));
     setQuestionHistory(items=>[...items,prompt]);
-    setText("");
+    if (!preserveDraft) setText("");
     const token = ++version.current;
     setBusy(true);
     setAgentSteps([]);
@@ -674,12 +735,12 @@ export default function App() {
           setSort(result.sort);
           setTab("chart");
         }
-        say(result.answer, {animate: true, trace: result.trace});
+        say(result.answer, {followUps: result.followUps, animate: true, trace: result.trace});
         setAgentSteps([]);
         return;
       }
       if (result.kind === "answer") {
-        say(result.answer, {animate: true});
+        say(result.answer, {followUps: result.followUps, animate: true});
         return;
       }
       if (result.kind === "actions") {
@@ -691,7 +752,7 @@ export default function App() {
             setMetricKey(action.value);
           else if (action.tool === "sort") setSort(action.value === "desc");
         }
-        say(result.answer, {animate: true});
+        say(result.answer, {followUps: result.followUps, animate: true});
         return;
       }
       if (result.kind === "action") {
@@ -699,7 +760,7 @@ export default function App() {
           setChart(result.action);
           setTab("chart");
         } else setSort(result.action === "sort");
-        say(result.answer, {animate: true});
+        say(result.answer, {followUps: result.followUps, animate: true});
         return;
       }
       const d = validateDataset(result.dataset);
@@ -807,7 +868,7 @@ export default function App() {
       <span className="top-divider" />
       <span className="workspace-name">个人工作台</span>
       {user && (
-        <WorkspaceNav page={page} disabled={busy || assetBusy || records.loading} analysisDisabled={assetBusy}
+        <WorkspaceNav page={page} onPrepare={preparePage} disabled={busy || assetBusy || records.loading} analysisDisabled={assetBusy}
           onNavigate={target => {
             if (target === "/") { navigate("/"); }
             else if (target === "/history") openAssets('/datasets');
@@ -880,7 +941,7 @@ export default function App() {
   if (page === '/sheets') return <WorkbenchSurface mode="sheets-app">
     {header}
     <Suspense fallback={<div className="library-loading" role="status"><LoaderCircle className="spin" size={20}/>正在打开数据表格…</div>}>
-      <SpreadsheetPage key={`${user.username}:${assetRevision}`} user={user} activeSource={{id:records.activeId,dataset:draft||dataset,sheetId:workspaceSource?.sheetId || (draft||dataset)?.sourceSheetId}} incomingTable={sheetIncoming?.owner === user.username ? sheetIncoming : null} onAnalyze={analyzeTable} onNotice={setNotice} onBusyChange={setAssetBusy} onBack={()=>navigate('/')}/>
+      <SpreadsheetPage key={`${user.username}:${assetRevision}`} user={user} activeSource={{id:records.activeId,dataset:draft||dataset,sheetId}} incomingTable={sheetIncoming?.owner === user.username ? sheetIncoming : null} onAnalyze={analyzeTable} onNotice={setNotice} onBusyChange={setAssetBusy} onBack={()=>navigate('/')}/>
     </Suspense>
     {notice && <div className="toast" role="status"><Check size={16}/>{notice}</div>}
   </WorkbenchSurface>;
@@ -912,7 +973,7 @@ export default function App() {
       </div>
     );
   const workbench = (
-    <WorkbenchSurface preparing={!!home} viewKey={`${tab}:${chart}:${metric?.key}:${analyzed?.rows.length}`}>
+    <WorkbenchSurface preparing={!!home} viewKey={tab}>
       {header}
       <fieldset
         ref={home ? null : workspaceRoot}
@@ -953,7 +1014,10 @@ export default function App() {
                     </span>
                   )}
                   {m.role === "assistant" ? (
-                    <AssistantReply message={m} presentation={presentationFor(m)} onProgress={scrollConversation}/>
+                    <AssistantReply message={m} presentation={presentationFor(m)} onProgress={scrollConversation}
+                      onAsk={dataset && !draft && !pendingImport && m === messages.at(-1)
+                        ? question => submit(null, question, true) : undefined}
+                      disabled={busy || editing || records.loading || voice.active || assetBusy}/>
                   ) : (
                     <p>{m.text}</p>
                   )}
@@ -986,22 +1050,6 @@ export default function App() {
               )}
               <div ref={chatEnd} />
             </div>
-            {dataset && (
-              <div className="suggestions">
-                <button
-                  onClick={() => submit(null, "帮我总结这组数据")}
-                  disabled={busy || editing}
-                >
-                  总结当前数据
-                </button>
-                <button
-                  onClick={() => submit(null, "换成折线图")}
-                  disabled={busy || editing}
-                >
-                  换成折线图
-                </button>
-              </div>
-            )}
             <form className="composer" onSubmit={submit}>
               <label htmlFor="prompt" className="sr-only">
                 数据或分析需求
@@ -1204,7 +1252,7 @@ export default function App() {
             </div>
             <div className="workspace-asset-actions">
             {dataset && !draft && !pendingImport && <>
-              <button className="secondary-button" disabled={busy || editing || assetBusy} onClick={pinChart}><LayoutDashboard size={16}/>{assetBusy ? "正在保存…" : "加入看板"}</button>
+              <button className="secondary-button" data-pin-chart disabled={busy || editing || assetBusy} onClick={pinChart}><LayoutDashboard size={16}/>{assetBusy ? "正在保存…" : "加入看板"}</button>
             </>}
             <button
               className="secondary-button export-top"
@@ -1310,7 +1358,7 @@ export default function App() {
                       role="tab"
                       aria-selected={tab === id}
                       className={tab === id ? "active" : ""}
-                      onClick={() => setTab(id)}
+                      onClick={() => { setInspection(null); setTab(id); }}
                     >
                       <Icon size={16} />
                       {label}
@@ -1325,7 +1373,7 @@ export default function App() {
               {tab === "chart" ? (
                 <>
                   <div className="analysis-body">
-                    <section className="chart-panel">
+                    <section className="chart-panel" ref={motion.panel}>
                       <div className="section-heading">
                         <div>
                           <h2>
@@ -1489,23 +1537,11 @@ export default function App() {
                       )}
                         </>}
                       />
-                      <div className="chart-summary">
-                      <div className="hero-stat">
-                        <span title={headline.caption}>{headline.label}</span>
-                        <div>
-                          {format(headline.value)}
-                          <small>{headline.unit || metric.unit}</small>
-                        </div>
-                      </div>
-                      <div className="finding">
-                        <span>最高值 · {stats.leaders.length ? stats.leaders.join("、") : "暂无有效值"}</span>
-                        <strong className="numeric">{format(stats.max)} <small>{metric.unit}</small></strong>
-                      </div>
-                      <div className="finding">
-                        <span>{view?.groupBy ? "每组结果平均" : "每条记录平均"}</span>
-                        <strong className="numeric">{format(stats.average)} <small>{metric.unit}</small></strong>
-                      </div>
-                      </div>
+                      <MetricSummary dataset={dataset} filtered={filteredSource} view={view} metric={metric}
+                        headline={headline} stats={stats} onInspect={evidence => {
+                          setInspection({evidence, source:filteredSource});
+                          setTab('data');
+                        }}/>
                       <ChartBoundary>
                         <Suspense
                           fallback={
@@ -1592,6 +1628,9 @@ export default function App() {
                     </div>
                   </section>
                 </>
+              ) : tab === "data" && inspection?.source === filteredSource && !editing ? (
+                <EvidenceRows dataset={dataset} evidence={inspection.evidence}
+                  onBack={() => setTab("chart")} onAll={() => setInspection(null)}/>
               ) : tab === "data" ? (
                 <section className="data-panel">
                   <div className="section-heading">

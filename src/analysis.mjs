@@ -83,16 +83,19 @@ export function filterSource(data, input) {
   );
   return { ...data, rows: filtered };
 }
+// Use exactly the same bucket for the chart and for tracing it back to rows.
+export function groupName(row, view) {
+  const label = String(row[view.groupBy] ?? "未填写");
+  const length = { month: 7, year: 4, day: 10 }[view.granularity];
+  return length ? label.slice(0, length) : label;
+}
 export function buildView(data, input) {
   const view = validateView(data, input || defaultView(data));
   const filtered = filterSource(data, view).rows;
   if (!view.groupBy) return { ...data, rows: filtered };
   const groups = new Map();
   for (const row of filtered) {
-    let name = String(row[view.groupBy] ?? "未填写");
-    if (view.granularity === "month") name = name.slice(0, 7);
-    else if (view.granularity === "year") name = name.slice(0, 4);
-    else if (view.granularity === "day") name = name.slice(0, 10);
+    const name = groupName(row, view);
     if (!groups.has(name))
       groups.set(
         name,

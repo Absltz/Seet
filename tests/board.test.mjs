@@ -305,3 +305,20 @@ test('交互追加后的完整视图仍校验六条件上限和操作符', () =>
   assert.throws(() => board.viewForCard(item, null, interaction), /六|6/);
   assert.throws(() => board.viewForCard(card(), null, [{ field: '区域', op: 'invalid', value: '甲' }]), /筛选/);
 });
+
+test('看板复用统计结果，仅联动发起图保留独立的背景数据', () => {
+  const items = [card(), card({id:'b'})];
+  const initial = board.boardResults(items, null, null);
+  assert.ok(initial.cards.every(c => c.background === c.computed));
+  const linked = board.boardResults(items, null, {id:'a', filters:[{field:'区域',op:'eq',value:'甲'}]});
+  assert.equal(linked.cards[0].computed.sourceRows, 2);
+  assert.equal(linked.cards[0].background.sourceRows, 3);
+  assert.equal(linked.cards[1].computed, linked.cards[1].background);
+  assert.equal(linked.hits.hits, 2);
+  assert.equal(linked.cards[1].computed.stats.total, 6);
+});
+
+test('只为选中的看板字段生成候选值，保留其他字段入口', () => {
+  const fields = board.boardFields([card()], '区域');
+  assert.deepEqual(fields.map(f => f.values), [['甲', '乙'], [], [], []]);
+});

@@ -12,7 +12,7 @@ const run = async (...args) => {
 const call = (name, args) => ({ id: `call_${name}`, type: 'function', function: { name, arguments: JSON.stringify(args) } });
 const mapping = { columns: [{ index: 0, role: 'dimension' }, { index: 1, role: 'dimension' }, { index: 2, role: 'metric', unit: '分' }], labelColumn: 1 };
 const view = { groupBy: '', granularity: 'none', aggregation: 'average', metric: '成绩', chart: 'bar', sort: 'original', filters: [] };
-const finish = call('complete_import', { answer: '已保留学号，按学生展示成绩。' });
+const finish = call('complete_import', { answer: '已保留学号，按学生展示成绩。', followUps:['成绩中位数是多少？','成绩中位数是多少?', '成绩分布如何？'] });
 const table = { title: '测验', source: 'upload.csv', headers: ['学号', '姓名', '成绩'], rows: [['001', '甲', '80分'], ['002', '乙', '缺考'], ['003', '末行证据', 90]] };
 
 async function model(t, replies) {
@@ -43,6 +43,9 @@ test('complete raw table reaches the real SDK provider before classification; ID
   const result = await run({ table: full, text: '展示成绩，保留全部原始记录' }, event => events.push(event));
   const initial = JSON.parse(requests[0].messages.find(m => m.role === 'user').content);
   assert.deepEqual(initial.table, full);
+  assert.equal(result.followUps.length,3);
+  assert.deepEqual(result.followUps.slice(0,2),['成绩中位数是多少？','成绩分布如何？']);
+  assert.ok(requests[0].tools.find(t=>t.function.name==='complete_import').function.parameters.properties.followUps);
   assert.match(requests[0].messages.find(m => m.role === 'user').content, /末行证据/);
   assert.equal(result.dataset.rows.length, 1200);
   assert.equal(result.dataset.rows[0].学号, '00001');

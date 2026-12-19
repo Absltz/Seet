@@ -1,3 +1,4 @@
+import { followUpPrompt, followUpSchema, suggestQuestions } from './followUps.mjs';
 import { generateText, tool, isStepCount } from "ai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import {createTextClient} from './textClient.mjs';
@@ -83,8 +84,9 @@ export async function runAgent(input, emit = () => {}, signal) {
       inputSchema: z.object({
         intent: z.enum(["modify_view", "create_data", "analyze", "clarify", "respond"]),
         answer: z.string().min(1).max(12000),
+        followUps: followUpSchema,
       }),
-      execute: async ({ intent, answer }) => {
+      execute: async ({ intent, answer, followUps }) => {
         const succeeded = name => trace.some(e => e.tool === name && e.status === "success");
         if (intent === "modify_view" && !succeeded("configure_view"))
           return { ok: false, error: "尚未执行视图修改，必须先调用configure_view应用本次筛选和图表，不能只回复已完成。", view, chart, metricKey };
@@ -97,7 +99,7 @@ export async function runAgent(input, emit = () => {}, signal) {
             answer, request:input.text || '', hasCurrentFilters:Boolean(view?.filters.length)});
           if (enumerationError) return {ok:false, error:enumerationError};
         }
-        completion = { intent, answer };
+        completion = { intent, answer, followUps };
         return { ok: true };
       },
     }),
@@ -312,7 +314,7 @@ export async function runAgent(input, emit = () => {}, signal) {
   try {
     await generateText({
     model: provider(textModel()),
-    system: instructions,
+    system: instructions + followUpPrompt,
     tools,
     stopWhen: [isStepCount(8), () => completion !== null],
     toolChoice: "required",
@@ -366,6 +368,9 @@ export async function runAgent(input, emit = () => {}, signal) {
     model: client.model,
     models: client.modelsUsed,
     answer: answer.slice(0, 12000),
+    followUps: completion && (!unresolvedErrors.length || changed)
+      ? suggestQuestions(completion.followUps, data, metricKey, [input.text, ...history.filter(m => m.role === 'user').map(m => m.content)])
+      : [],
     trace,
     changed,
     view,

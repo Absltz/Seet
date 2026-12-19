@@ -8,3 +8,9 @@
 .library-loading{display:flex;align-items:center;justify-content:center;gap:12px;min-height:60vh;color:var(--muted)}
 @media(max-width:1200px){.app-frame .topbar{gap:16px}.app-frame .topnav{gap:16px;margin-left:0}.app-frame .topbar .brand-en{display:none}.workspace-asset-actions{justify-content:flex-start}.workspace-asset-actions .export-top{font-size:12px;gap:6px}}
 @media(max-width:760px){.app-frame .topbar{height:auto;min-height:64px;flex-wrap:wrap;gap:8px;padding-top:10px;padding-bottom:0}.app-frame .top-right{margin-left:auto;gap:8px}.app-frame .topnav{order:3;flex-basis:100%;overflow-x:auto;gap:24px;min-height:44px;justify-content:flex-start;margin:0}.app-frame .topnav button{min-height:44px;font-size:13px;flex-shrink:0}.app-frame .brand strong{font-size:22px}.workspace-asset-actions{gap:8px}.workspace-asset-actions .secondary-button{font-size:12px}.home-header nav{gap:15px}.home-header nav a{font-size:13px}}
+
+/* Fast local reads should not flash a progress message between tabs. */
+.workspace-chrome :is(.library-loading,.lib-loading,.sheet-source-loading,.trash-loading,.collection-list-heading [role="status"]){
+ animation:seet-loading-indicator 0s 140ms backwards;
+}
+@keyframes seet-loading-indicator{from{opacity:0}to{opacity:1}}

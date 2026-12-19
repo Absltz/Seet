@@ -1,24 +1,41 @@
-import { lazy, Suspense, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Columns2, Filter, GripVertical, Maximize2, Pencil, Trash2 } from 'lucide-react';
 import { chartDimension, rowSelected } from '../chartFilters.mjs';
 import { format } from '../format.mjs';
 import ChartBoundary from '../components/ChartBoundary.jsx';
 import ChartSelectionBar from '../components/ChartSelectionBar.jsx';
-import { buildBoardCard, viewForCard } from './board.mjs';
 import { metricHeadline } from '../metricHeadline.mjs';
 
 const ChartView = lazy(() => import('../components/ChartView.jsx'));
-export default function BoardCard({ item, index, count, filter, link, busy, onEdit, onResize, onRemove, onMove, onDragStart, onDrop, dragging, onChartSelect, onChartRange, onChartClear }) {
-  const computed = useMemo(() => { try { return buildBoardCard(item, filter, link?.filters || []); } catch (e) { return { error: e.message }; } }, [item, filter, link]);
+// Reserve the chart height, then mount Recharts as the card approaches the
+// viewport. Keep it mounted once visible so scrolling never resets a selection.
+function BoardPlot({ immediate, ...props }) {
+  const slot = useRef(null);
+  const [visible, setVisible] = useState(immediate || !window.IntersectionObserver);
+  useEffect(() => {
+    if (visible) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setVisible(true);
+    }, { rootMargin: '120px 0px' });
+    observer.observe(slot.current);
+    return () => observer.disconnect();
+  }, [visible]);
+  return <div ref={slot} className="lib-plot-space">
+    {visible && <ChartBoundary><Suspense fallback={null}><ChartView {...props} /></Suspense></ChartBoundary>}
+  </div>;
+}
+
+function ValueTable({ computed }) {
+  const [open, setOpen] = useState(false);
+  return <details className="lib-chart-data" onToggle={event => setOpen(event.currentTarget.open)}><summary>查看筛选后的图表数值</summary>{open && <><div className="lib-table-scroll" tabIndex={0}><table><thead><tr><th>分类</th><th>{computed.metric.key}</th></tr></thead><tbody>{computed.data.rows.slice(0, 200).map((row, i) => <tr key={i}><td>{row.name}</td><td>{row[computed.metric.key] == null ? '缺失' : format(row[computed.metric.key])}</td></tr>)}</tbody></table></div>{computed.data.rows.length > 200 && <p>明细预览显示前 200 类，完整范围见图表或原始数据。</p>}</>}</details>;
+}
+
+export default function BoardCard({ result, item, index, count, filter, link, busy, onEdit, onResize, onRemove, onMove, onDragStart, onDrop, dragging, onChartSelect, onChartRange, onChartClear }) {
+  const { computed, background } = result;
   const active = link?.id === item.id;
-  const backgroundFilters = active ? [] : link?.filters || [];
-  const background = useMemo(() => {
-    try { return { ...buildBoardCard(item, filter, backgroundFilters), view: viewForCard(item, filter, backgroundFilters).view }; }
-    catch (e) { return { error: e.message }; }
-  }, [item, filter, active, link]);
   const view = item.view || {}, filters = view.filters || [];
   const global = [...(Array.isArray(filter) ? filter : filter ? [filter] : []), ...(link?.filters || [])];
-  const headline = useMemo(() => computed.error ? null : metricHeadline(item.dataset,viewForCard(item,filter,link?.filters||[]).view,computed.metric.key,computed.stats),[item,filter,link,computed]);
+  const headline = useMemo(() => computed.error ? null : metricHeadline(item.dataset,computed.view,computed.metric.key,computed.stats),[item,computed]);
   const interaction = !background.error ? {
     selection: active ? link.selection : null,
     dimension: chartDimension(item.dataset, background.view), disabled: busy,
@@ -35,8 +52,8 @@ export default function BoardCard({ item, index, count, filter, link, busy, onEd
       <ChartSelectionBar data={background.data} interaction={interaction} sourceRows={computed.sourceRows} totalRows={item.dataset.rows.length} disabled={busy} />
       {!computed.data.rows.length ? <div className="lib-chart-empty"><Filter size={24} /><strong>当前筛选下没有数据</strong><span>调整联动条件，或检查图内筛选。</span></div> : <>
         <div className="lib-board-stat"><span>{headline.label} · {headline.caption}</span><strong>{format(headline.value)}<small>{headline.unit || computed.metric.unit}</small></strong></div>
-        <ChartBoundary><Suspense fallback={<div className="lib-chart-empty" role="status">正在加载图表…</div>}><ChartView data={background.data} metric={computed.metric} type={item.chart} interaction={interaction} /></Suspense></ChartBoundary>
-        <details className="lib-chart-data"><summary>查看筛选后的图表数值</summary><div className="lib-table-scroll" tabIndex={0}><table><thead><tr><th>分类</th><th>{computed.metric.key}</th></tr></thead><tbody>{computed.data.rows.slice(0, 200).map((row, i) => <tr key={i}><td>{row.name}</td><td>{row[computed.metric.key] == null ? '缺失' : format(row[computed.metric.key])}</td></tr>)}</tbody></table></div>{computed.data.rows.length > 200 && <p>明细预览显示前 200 类，完整范围见图表或原始数据。</p>}</details>
+        <BoardPlot immediate={index < 2} data={background.data} metric={computed.metric} type={item.chart} interaction={interaction} />
+        <ValueTable computed={computed} />
       </>}
     </>}
     {item.note && <p className="lib-board-note">{item.note}</p>}{item.question && <p className="lib-board-question">分析问题：{item.question}</p>}

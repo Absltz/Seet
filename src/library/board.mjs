@@ -10,7 +10,7 @@ const fieldsFor = dataset => [
 const isMissing = value => value == null || typeof value === 'string' && value.trim() === '';
 
 // 使用原始数据列生成候选值，避免汇总后的字段丢失筛选依据。
-export function boardFields(items) {
+export function boardFields(items, valuesFor) {
   const fields = new Map();
   for (const { dataset } of items) {
     for (const field of fieldsFor(dataset)) {
@@ -21,6 +21,7 @@ export function boardFields(items) {
         seen: new Set(),
       });
       const entry = fields.get(field.key);
+      if (valuesFor !== undefined && field.key !== valuesFor) continue;
       for (const row of dataset.rows) {
         const value = row[field.key];
         if (entry.values.length >= 100) break;
@@ -71,9 +72,29 @@ export function buildBoardCard(item, globalFilter = null, intersectionFilters = 
     metric,
     stats: summarize(data, metric.key),
     applicable,
-    sourceRows: filterSource(item.dataset, view).rows.length,
+    view,
+    sourceRows: view.filters?.length ? filterSource(item.dataset, view).rows.length : item.dataset.rows.length,
     availability: chartAvailability(data, metric.key, item.chart),
   };
+}
+
+// Only the card driving a linked selection needs a separate unfiltered plot.
+export function boardResults(items, filter, link) {
+  const hits = { hits: 0, na: 0, failed: 0 };
+  const cards = items.map(item => {
+    try {
+      const computed = buildBoardCard(item, filter, link?.filters);
+      const background = link?.id === item.id ? buildBoardCard(item, filter) : computed;
+      if (!computed.applicable) hits.na++;
+      else if (computed.sourceRows) hits.hits++;
+      return { computed, background };
+    } catch (error) {
+      hits.failed++;
+      const failed = { error: error.message };
+      return { computed: failed, background: failed };
+    }
+  });
+  return { cards, hits };
 }
 
 export function moveBoardItem(items, id, targetIndex) {

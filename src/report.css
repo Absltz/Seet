@@ -285,6 +285,8 @@
 .report-loading-intro p{color:var(--muted);font-size:13px;line-height:1.8;margin:0}
 .report-flow-figure{max-width:560px;margin:18px auto 26px}
 .report-flow{height:174px}
+.report-assembly{display:block;width:100%}
+.report-assembly .assembly-text,.report-assembly .assembly-ink{transform-box:fill-box;transform-origin:left bottom}
 .report-flow-figure figcaption{display:grid;grid-template-columns:1fr 1fr 1fr;color:var(--muted);font-size:12px;text-align:center;line-height:1.6;padding:0 7px;margin-top:-4px}
 .report-flow-figure figcaption span:first-child{text-align:left;padding-left:30px}
 .report-flow-figure figcaption span:last-child{text-align:right;padding-right:22px}

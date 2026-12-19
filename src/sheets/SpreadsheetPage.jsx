@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {Check,ChevronLeft,ChevronRight,Download,FilePlus2,FolderOpen,LoaderCircle,Save,Sparkles,Trash2,Undo2,Upload,X} from 'lucide-react';
 import Papa from 'papaparse';
+import {readWorkspacePage} from '../workspaceRead.mjs';
 import {apiRequest} from '../api.mjs';
 import {useAssetDeletion} from '../components/AssetDeletion.jsx';
 import {validateRawTable,tableFromDataset} from '../rawTable.mjs';
@@ -44,6 +45,8 @@ function SheetWorkspace({user,onAnalyze,onNotice,onBusyChange,incomingTable,sour
  useEffect(()=>{setPage(0);setEditing(null);if(indexes.length&&!indexes.includes(selection.row)){setSelection(s=>({...s,row:indexes[0]}));setAnchor(s=>({...s,row:indexes[0]}))}},[indexes]);
  useEffect(()=>{live.current=true;return()=>{live.current=false;callbacks.current.onBusyChange(false)}},[]);
  useEffect(()=>{
+  // A freshly loaded, unchanged source already exists on the server.
+  if(source?.item && version.current===0 && !initial.current.detachedScope && table===source.table && !dirty && record===initial.current.record)return;
   try {writeDraft(sessionStorage,owner,{table,record,dirty,baseline:baseline.current,seenIncomingId:seenIncoming.current},draftScope)}
   catch {setError('浏览器草稿空间不足，请保存表格以保留修改。')}
  },[owner,table,record,dirty]);
@@ -165,7 +168,7 @@ function LinkedSpreadsheet({user,activeSource,onBack,...props}) {
  const dataset=activeSource.dataset,sheetId=activeSource.sheetId,identity=useMemo(()=>activeSource.id+':'+(sheetId||reportKeyFor({dataset})),[activeSource.id,sheetId,dataset]);
  const [state,setState]=useState({key:'',loading:true});
  useEffect(()=>{let live=true;setState({key:identity,loading:true});
-  const request=sheetId?apiRequest('/api/sheets/'+encodeURIComponent(sheetId),undefined,{headers:{'X-Workspace-Owner':encodeURIComponent(user.username)}}):apiRequest('/api/sheets/resolve',{owner:user.username,dataset});
+  const request=sheetId?readWorkspacePage(user.username, '/api/sheets/'+encodeURIComponent(sheetId)):apiRequest('/api/sheets/resolve',{owner:user.username,dataset});
   request.then(result=>{
    if(!live)return;const item=result.item;setState({key:identity,loading:false,source:{table:item?.table||{...tableFromDataset(dataset),projectId:dataset.projectId||activeSource.id},item,fallback:!item}});
   }).catch(error=>{if(live)setState({key:identity,loading:false,error:error.message})});

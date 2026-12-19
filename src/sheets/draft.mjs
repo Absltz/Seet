@@ -25,7 +25,11 @@ export function recoverSourceDraft(storage,owner,scope,source) {
   try{if(!existing)writeDraft(storage,owner,saved,detachedScope)}
   catch{return {...saved,recoveryError:'草稿空间不足，已优先保留未保存的表格。请先保存，再返回当前分析。'};}
  }
- if(detachedScope&&!readDraft(storage,owner,detachedScope))detachedScope=listDrafts(storage,owner).find(item=>item.scope?.startsWith(scope+':detached'))?.scope||null;
+ if(detachedScope&&!readDraft(storage,owner,detachedScope)){
+  const prefix=key(owner,detachedScope);
+  detachedScope=Object.keys(storage).filter(name=>name.startsWith(prefix+':'))
+   .map(name=>name.slice(key(owner).length+1)).find(candidate=>readDraft(storage,owner,candidate)?.dirty)||null;
+ }
  return source?{table:source.table,record:source.item?{id:source.item.id,revision:source.item.revision,updatedAt:source.item.updatedAt}:null,dirty:false,...(detachedScope&&readDraft(storage,owner,detachedScope)?.dirty?{detachedScope}:{})}:null;
 }
 export function listDrafts(storage,owner) {

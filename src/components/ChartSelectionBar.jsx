@@ -6,6 +6,7 @@ export default function ChartSelectionBar({ data, interaction, sourceRows, total
   const [pickerOpen, setPickerOpen] = useState(false);
   const dateMode = interaction.dimension?.type === 'date';
   const options = useMemo(() => {
+    if (!pickerOpen) return [];
     const seen = new Set();
     const list = (data?.rows || []).filter(row => {
       const key = row.name;
@@ -13,7 +14,7 @@ export default function ChartSelectionBar({ data, interaction, sourceRows, total
       seen.add(key); return true;
     });
     return dateMode ? list.sort((a, b) => String(a.name).localeCompare(String(b.name))) : list;
-  }, [data, dateMode]);
+  }, [data, dateMode, pickerOpen]);
   const matches = options.filter(row => String(row.name).toLowerCase().includes(search.toLowerCase())).slice(0, 200);
   const selected = pickerOpen && dateMode && interaction.selection ? options.map((row, i) => interaction.isSelected(row) ? i : -1).filter(i => i >= 0) : [];
   const start = selected[0] ?? 0, end = selected.at(-1) ?? Math.max(0, options.length - 1);

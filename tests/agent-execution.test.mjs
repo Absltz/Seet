@@ -47,7 +47,7 @@ test("completion cannot claim a view update before configuration; a subsequent c
       call("configure_view", { groupBy: "日期", granularity: "month", filters: [{ field: "家庭编号", op: "eq", value: "H007" }], chart: "pie" }),
       call("complete_response", { intent: "modify_view", answer: "已筛选 H007，按月生成饼图。" }),
       call("configure_view", { chart: "line" }),
-      call("complete_response", { intent: "modify_view", answer: "已保留 H007 筛选并切换折线图。" }),
+      call("complete_response", { intent: "modify_view", answer: "已保留 H007 筛选并切换折线图。", followUps:["改成折线图", "两个月的用电量相差多少？"] }),
     ];
     const next = calls[turn++];
     return next ? { content: null, tool_calls: [next] } : { content: "已完成" };
@@ -59,6 +59,10 @@ test("completion cannot claim a view update before configuration; a subsequent c
   assert.equal(buildView(dataset, first.view).rows.reduce((sum, r) => sum + r.用电量, 0), 30);
   const second = await runAgent({ dataset, ...first, text: "改成折线图" });
   assert.equal(second.chart, "line");
+  assert.equal(second.followUps[0], "两个月的用电量相差多少？");
+  assert.equal(first.followUps.length,3);
+  assert.equal(second.followUps.length,3);
+  assert.ok(!second.followUps.includes("改成折线图？"));
   assert.deepEqual(second.view.filters, first.view.filters);
   assert.equal(requests.length, 5);
   assert.ok(requests.every(r => r.tool_choice === "required"));

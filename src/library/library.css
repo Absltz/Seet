@@ -12,3 +12,7 @@
 /* 图标保留完整触控面积，窄屏仅减少留白。 */
 .library-page .lib-icon,.lib-dialog .lib-icon,.library-page .lib-board-tools .lib-icon,.library-page .lib-board-card>footer .lib-icon{width:44px;min-width:44px;height:44px;min-height:44px}.library-page .lib-view-switch .lib-icon{width:44px;min-width:44px;height:44px;min-height:44px}.library-page .lib-delete-confirm .lib-btn{min-height:44px}.library-page .lib-title-button{min-height:44px}.library-page .lib-drag-handle{margin-left:-12px;margin-right:-5px}.library-page .lib-board-title{align-items:flex-start}.library-page .lib-board-tools{margin-right:-8px}.library-page .lib-report-actions .lib-icon{width:44px;min-width:44px}.library-page .lib-board-title h2{padding-top:6px}
 @media(max-width:520px){.library-page .lib-board-card>header{flex-wrap:wrap}.library-page .lib-board-title{flex:1;min-width:140px}.library-page .lib-board-tools{margin-left:auto}.library-page .lib-report-actions{gap:0}.library-page .lib-report-actions .lib-btn{white-space:normal;text-align:left;line-height:1.6}.library-page .lib-report-actions .lib-btn svg{display:none}}
+
+.library-page[data-view="/boards"] .library-content{padding-top:24px}
+.lib-filter-heading .lib-save-status{margin-left:auto;white-space:nowrap}
+.lib-board-card .lib-plot-space{min-height:260px}

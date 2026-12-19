@@ -100,7 +100,7 @@ export default function ImportFormation({ working }) {
         </g>)}
       </g>
 
-      <g transform="matrix(1 -.064 .105 1 509 43)">
+      <g className="formation-sheet" transform="matrix(1 -.064 .105 1 509 43)">
         <rect x="9" y="8" width="149" height="122" rx="8" fill="#b9c9b7" stroke="#a0b29f" />
         <rect x="4" y="4" width="149" height="122" rx="8" fill="#e0e7db" stroke="#bbc8ba" />
         <rect width="149" height="122" rx="8" fill={fill('paper')} stroke="#c5cebf" />

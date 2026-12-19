@@ -1,22 +1,18 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useGSAP } from '@gsap/react';
-import gsap from 'gsap';
 import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, Columns2, Database, Download, Eye, FileSpreadsheet, FileText, Filter, GripVertical, LayoutGrid, List, LoaderCircle, Maximize2, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react';
+import { readWorkspacePage } from '../workspaceRead.mjs';
 import { apiRequest } from '../api.mjs';
 import { useAssetDeletion } from '../components/AssetDeletion.jsx';
 import { csvExport } from '../data.mjs';
 import { dimensionsFor } from '../analysis.mjs';
 import { format } from '../format.mjs';
 import { restoreReport } from '../reportState.mjs';
-import ChartBoundary from '../components/ChartBoundary.jsx';
-import { boardFields, buildBoardCard, datasetQuality, moveBoardItem } from './board.mjs';
+import { boardFields, boardResults, viewForCard, datasetQuality, moveBoardItem } from './board.mjs';
 import './library.css';
 import BoardCard from './BoardCard.jsx';
 import { selectionForRow, selectionForRange, selectionFilters } from '../chartFilters.mjs';
 
-const ChartView = lazy(() => import('../components/ChartView.jsx'));
 const ReportStudio = lazy(() => import('../components/ReportStudio.jsx'));
-gsap.registerPlugin(useGSAP);
 const noop = () => {};
 const date = value => value ? new Date(value).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' }) : '—';
 const reportMode = mode => mode === 'ai' ? 'AI 深度报告' : '统计报告';
@@ -33,8 +29,11 @@ function useAccountApi(owner) {
     const abort = new AbortController(), write = body !== undefined || !!method && method !== 'GET';
     const pending = { abort, write }; requests.current.add(pending);
     try {
-      const result = await apiRequest(url, body === undefined ? undefined : { ...body, owner }, {
-        ...(method ? { method } : {}), signal: AbortSignal.any([abort.signal, AbortSignal.timeout(50000)]),
+      const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(50000)]);
+      const result = !write && (url === '/api/library/board' || url === '/api/library/reports')
+        ? await readWorkspacePage(owner, url, signal)
+        : await apiRequest(url, body === undefined ? undefined : { ...body, owner }, {
+        ...(method ? { method } : {}), signal,
         headers: { 'X-Workspace-Owner': encodeURIComponent(owner), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       });
       if ((!live.current && !write) || abort.signal.aborted) throw new DOMException('请求已取消', 'AbortError');
@@ -118,18 +117,33 @@ function BoardEditor({ item, busy, error, conflict, onReload, onSave, onClose })
   const [title, setTitle] = useState(item.title), [note, setNote] = useState(item.note || '');
   return <Modal title="编辑图表信息" onClose={busy ? noop : onClose}><form className="lib-edit-form" onSubmit={e => { e.preventDefault(); onSave({ id: item.id, title: title.trim(), note: note.trim() }); }}><label>图表标题<input autoFocus maxLength={120} required value={title} onChange={e => setTitle(e.target.value)} /></label><label>分析备注<textarea maxLength={1200} rows={4} value={note} onChange={e => setNote(e.target.value)} placeholder="记录结论、背景或下一步要关注的变化" /></label>{error && <p className="lib-inline-error" role="alert">{error}</p>}{conflict && <button type="button" className="lib-btn" disabled={busy} onClick={onReload}>重新载入看板，保留填写内容</button>}<div className="lib-dialog-actions"><button type="button" className="lib-btn" disabled={busy} onClick={onClose}>取消</button><button className="lib-btn lib-primary" disabled={busy || conflict || !title.trim()}>保存更改</button></div></form></Modal>;
 }
+// Typing in the filter form should not rerender the entire chart grid.
+function BoardFilters({items, active, onApply, saveStatus}) {
+  const [field, setField] = useState(''), [op, setOp] = useState('eq'), [value, setValue] = useState('');
+  const fields = useMemo(() => boardFields(items, field), [items, field]), selectedField = fields.find(f => f.key === field);
+  return <form className="lib-board-filter" onSubmit={e => { e.preventDefault(); if (field && value !== '') { onApply({ field, op, value: selectedField?.type === 'number' ? Number(value) : value }); } }}>
+    <div className="lib-filter-heading"><Filter size={18} /><strong>全局筛选</strong><span>点击任一图表联动筛选，也可在此输入条件</span>{saveStatus}</div>
+    <div className="lib-filter-fields">
+      <label><span className="lib-sr">筛选字段</span><select value={field} onChange={e => { setField(e.target.value); setValue(''); setOp('eq'); }}><option value="">选择字段</option>{fields.map(f => <option key={f.key} value={f.key}>{f.key === 'name' ? '分类' : f.key}</option>)}</select></label>
+      <label><span className="lib-sr">筛选方式</span><select value={op} onChange={e => setOp(e.target.value)}><option value="eq">等于</option>{selectedField?.type === 'text' ? <option value="contains">包含</option> : <><option value="gte">大于等于</option><option value="lte">小于等于</option></>}</select></label>
+      <label className="lib-filter-value"><span className="lib-sr">筛选值</span><input required disabled={!field} type={selectedField?.type === 'number' ? 'number' : selectedField?.type === 'date' ? 'date' : 'text'} step="any" list={selectedField?.type === 'text' ? 'lib-board-values' : undefined} value={value} onChange={e => setValue(e.target.value)} placeholder="输入或选择值" /><datalist id="lib-board-values">{selectedField?.values.map(v => <option key={v} value={v} />)}</datalist></label>
+      <button className="lib-btn lib-primary" disabled={!field || value === ''}>应用筛选</button>
+      {active && <button type="button" className="lib-btn" onClick={() => { onApply(null); setField(''); setValue(''); setOp('eq'); }}>清除</button>}
+    </div>
+  </form>;
+}
+
 function AnalysisBoard({ owner, request, onUpload, notify, onBusyChange }) {
   const {requestDeletion} = useAssetDeletion();
   const [items, setItems] = useState([]), [loading, setLoading] = useState(true), [error, setError] = useState(''), [busy, setBusy] = useState(false), [editor, setEditor] = useState(null), [dragging, setDragging] = useState(null);
-  const [field, setField] = useState(''), [op, setOp] = useState('eq'), [value, setValue] = useState(''), [filter, setFilter] = useState(null);
+  const [filter, setFilter] = useState(null);
   const [link, setLink] = useState(null);
   const saving = useRef(false), revision = useRef(0);
   const [conflict, setConflict] = useState(false);
   useBusyReport(busy, onBusyChange);
   const load = useCallback(async () => { if (saving.current) return; setLoading(true); setError(''); try { const result = await request('/api/library/board'); if (!request.isActive()) return; revision.current = result.revision; setItems(result.items || []); setConflict(false); } catch (e) { if (request.isActive() && e.name !== 'AbortError') setError(e.message); } finally { if (request.isActive()) setLoading(false); } }, [request]);
   useEffect(() => { load(); }, [load]);
-  const fields = useMemo(() => boardFields(items), [items]), selectedField = fields.find(f => f.key === field);
-  const hits = useMemo(() => items.reduce((r, item) => { try { const card = buildBoardCard(item, filter, link?.filters || []); if ((filter || link) && !card.applicable) r.na++; else { r.applicable++; if (card.sourceRows > 0) r.hits++; } } catch { r.failed++; } return r; }, { applicable: 0, hits: 0, na: 0, failed: 0 }), [items, filter, link]);
+  const { cards, hits } = useMemo(() => boardResults(items, filter, link), [items, filter, link]);
   async function save(next, closeEditor = false) {
     if (saving.current || conflict || loading) return; saving.current = true; setBusy(true); setError('');
     try { const result = await request('/api/library/board', { items: next, revision: revision.current }, 'PUT'); if (!request.isActive()) return; revision.current = result.revision; setItems(result.items || next); if (closeEditor) setEditor(null); notify('看板已保存'); }
@@ -143,7 +157,7 @@ function AnalysisBoard({ owner, request, onUpload, notify, onBusyChange }) {
       const active = link?.id === item.id;
       const selection = last ? selectionForRange(item.dataset, contextView, row, last) : selectionForRow(item.dataset, contextView, row, active ? link.selection : null);
       const next = selectionFilters(item.dataset, contextView, selection);
-      for (const card of items) buildBoardCard(card, filter, next);
+      for (const card of items) viewForCard(card, filter, next);
       setLink(selection ? { id: item.id, selection, filters: next } : null); setError('');
     } catch (e) { setError(e.message); }
   }
@@ -151,10 +165,13 @@ function AnalysisBoard({ owner, request, onUpload, notify, onBusyChange }) {
   const globalFilters = [...(Array.isArray(filter) ? filter : filter ? [filter] : []), ...(link?.filters || [])];
   const filterDescription = globalFilters.map(f => (f.field === 'name' ? '分类' : f.field) + ' ' + ({ eq: '=', in: '属于', contains: '包含', gte: '≥', lte: '≤' })[f.op] + ' ' + (Array.isArray(f.value) ? f.value.join('、') : String(f.value).replace(/T23:59:59(?:\.999)?Z$/, ''))).join('；');
 
-  return <><div className="lib-heading"><div><h1>分析看板</h1><p>把值得持续关注的图表，放在同一张画布。</p></div><span className="lib-save-status" role="status">{busy ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}{busy ? '正在保存布局…' : conflict ? '需要重新载入' : '更改自动保存'}</span></div>
+  const saveStatus = <span className="lib-save-status" role="status">{busy ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}{busy ? '正在保存布局…' : conflict ? '需要重新载入' : '更改自动保存'}</span>;
+  return <>
     <Message error={error} loading={loading} retry={load} />
     {!loading && !items.length && !error && <Empty icon={LayoutGrid} title="你的第一张看板，从一张图开始" text="在 AI 分析工作台生成图表后，点击“加入看板”。每张图都会保留自己的原始数据和分析口径。"><button className="lib-btn lib-primary" onClick={onUpload}><Plus size={17} />去工作台导入数据</button></Empty>}
-    {items.length > 0 && <><form className="lib-board-filter" onSubmit={e => { e.preventDefault(); if (field && value !== '') { setLink(null); setFilter({ field, op, value: selectedField?.type === 'number' ? Number(value) : value }); } }}><div className="lib-filter-heading"><Filter size={18} /><strong>全局筛选</strong><span>点击任一图表联动筛选，也可在此输入条件</span></div><div className="lib-filter-fields"><label><span className="lib-sr">筛选字段</span><select value={field} onChange={e => { setField(e.target.value); setValue(''); setOp('eq'); }}><option value="">选择字段</option>{fields.map(f => <option key={f.key} value={f.key}>{f.key === 'name' ? '分类' : f.key}</option>)}</select></label><label><span className="lib-sr">筛选方式</span><select value={op} onChange={e => setOp(e.target.value)}><option value="eq">等于</option>{selectedField?.type === 'text' ? <option value="contains">包含</option> : <><option value="gte">大于等于</option><option value="lte">小于等于</option></>}</select></label><label className="lib-filter-value"><span className="lib-sr">筛选值</span><input required disabled={!field} type={selectedField?.type === 'number' ? 'number' : selectedField?.type === 'date' ? 'date' : 'text'} step="any" list={selectedField?.type === 'text' ? 'lib-board-values' : undefined} value={value} onChange={e => setValue(e.target.value)} placeholder="输入或选择值" /><datalist id="lib-board-values">{selectedField?.values.map(v => <option key={v} value={v} />)}</datalist></label><button className="lib-btn lib-primary" disabled={!field || value === ''}>应用筛选</button>{(filter || link) && <button type="button" className="lib-btn" onClick={() => { setFilter(null); setLink(null); setField(''); setValue(''); setOp('eq'); }}>清除</button>}</div></form><div className="lib-section-line"><span>{items.length} 张图表{(filter || link) && ` · ${hits.hits} 张有匹配结果 · ${hits.na} 张不适用`}{hits.failed > 0 && ` · ${hits.failed} 张计算失败`}</span><span>{(filter || link) ? filterDescription : '点击图形，查看图表之间的联系'}<span className="lib-drag-hint"> · 拖动手柄调整顺序</span></span></div><div className="lib-board-grid" aria-busy={busy}>{items.map((item, index) => <BoardCard key={item.id} item={item} index={index} count={items.length} filter={filter} link={link} onChartSelect={(item, context, row) => selectChart(item, context, row)} onChartRange={(item, context, first, last) => selectChart(item, context, first, last)} onChartClear={clearChart} busy={busy || conflict || loading} dragging={dragging === item.id} onEdit={() => setEditor(item)} onResize={() => save(items.map(i => i.id === item.id ? { ...i, size: i.size === 'wide' ? 'normal' : 'wide' } : i))} onRemove={() => requestDeletion({owner,kind:'chart',id:item.id,title:item.title})} onMove={target => move(item.id, target)} onDragStart={e => { setDragging(item.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', item.id); }} onDrop={target => { if (dragging && !busy) move(dragging, target); }} />)}</div></>}
+    {items.length > 0 && <><BoardFilters items={items} active={!!(filter || link)} saveStatus={saveStatus}
+      onApply={next => { setLink(null); setFilter(next); }} />
+    <div className="lib-section-line"><span>{items.length} 张图表{(filter || link) && ` · ${hits.hits} 张有匹配结果 · ${hits.na} 张不适用`}{hits.failed > 0 && ` · ${hits.failed} 张计算失败`}</span><span>{(filter || link) ? filterDescription : '点击图形，查看图表之间的联系'}<span className="lib-drag-hint"> · 拖动手柄调整顺序</span></span></div><div className="lib-board-grid" aria-busy={busy}>{items.map((item, index) => <BoardCard key={item.id} result={cards[index]} item={item} index={index} count={items.length} filter={filter} link={link} onChartSelect={(item, context, row) => selectChart(item, context, row)} onChartRange={(item, context, first, last) => selectChart(item, context, first, last)} onChartClear={clearChart} busy={busy || conflict || loading} dragging={dragging === item.id} onEdit={() => setEditor(item)} onResize={() => save(items.map(i => i.id === item.id ? { ...i, size: i.size === 'wide' ? 'normal' : 'wide' } : i))} onRemove={() => requestDeletion({owner,kind:'chart',id:item.id,title:item.title})} onMove={target => move(item.id, target)} onDragStart={e => { setDragging(item.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', item.id); }} onDrop={target => { if (dragging && !busy) move(dragging, target); }} />)}</div></>}
     {editor && <BoardEditor key={editor.id} item={editor} busy={busy || loading} error={error} conflict={conflict} onReload={load} onClose={() => setEditor(null)} onSave={edited => { if (!items.some(i => i.id === edited.id)) { setError('这张图已在其他页面移除。填写内容仍保留，可复制后关闭编辑。'); return; } save(items.map(i => i.id === edited.id ? { ...i, title: edited.title, note: edited.note } : i), true); }} />}
   </>;
 }
@@ -174,9 +191,8 @@ function ReportCenter({ request, owner, onOpenRecord, onUpload }) {
   </>;
 }
 function AccountPages({ page, user, onStartDataset, onUpload, onOpenRecord, onNotice, onBusyChange }) {
-  const request = useAccountApi(user.username), root = useRef(null);
-  useGSAP(() => { if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return; gsap.from('.lib-heading', { opacity: 0, y: 8, duration: .32, ease: 'power2.out' }); }, { scope: root, dependencies: [page], revertOnUpdate: true });
-  return <main className="library-page" ref={root}><div className="library-content">{page === '/datasets' ? <DatasetLibrary owner={user.username} request={request} onStartDataset={onStartDataset} onUpload={onUpload} notify={onNotice} onBusyChange={onBusyChange} /> : page === '/boards' ? <AnalysisBoard owner={user.username} request={request} onUpload={onUpload} notify={onNotice} onBusyChange={onBusyChange} /> : <ReportCenter request={request} owner={user.username} onOpenRecord={onOpenRecord} onUpload={onUpload} />}</div></main>;
+  const request = useAccountApi(user.username);
+  return <main className="library-page" data-view={page} aria-label={page === "/boards" ? "分析看板" : undefined}><div className="library-content">{page === '/datasets' ? <DatasetLibrary owner={user.username} request={request} onStartDataset={onStartDataset} onUpload={onUpload} notify={onNotice} onBusyChange={onBusyChange} /> : page === '/boards' ? <AnalysisBoard owner={user.username} request={request} onUpload={onUpload} notify={onNotice} onBusyChange={onBusyChange} /> : <ReportCenter request={request} owner={user.username} onOpenRecord={onOpenRecord} onUpload={onUpload} />}</div></main>;
 }
 export default function LibraryPages({ page, user, onStartDataset = noop, onUpload = noop, onOpenRecord = noop, onNotice = noop, onBusyChange = noop }) {
   if (!user?.username) return null;

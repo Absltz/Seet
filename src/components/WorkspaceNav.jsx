@@ -14,9 +14,18 @@ const destinations = [
 ];
 
 // 页签背景保留在同一个导航节点中，切页和连续点击都从当前帧接着移动。
-export default function WorkspaceNav({ page, onNavigate, disabled, analysisDisabled }) {
+export default function WorkspaceNav({ page, onNavigate, onPrepare, disabled, analysisDisabled }) {
   const root = useRef(null), surface = useRef(null), contrast = useRef(null), initialized = useRef(false);
   const align = useRef(null);
+  const intent = useRef(null);
+  const cancelIntent = () => clearTimeout(intent.current);
+  useEffect(() => cancelIntent, [page, onPrepare]);
+  function prepare(href) {
+    cancelIntent();
+    if (page === href || !onPrepare) return;
+    onPrepare(href, false);
+    intent.current = setTimeout(() => onPrepare(href, true), 85);
+  }
   const { contextSafe } = useGSAP(() => {
     initialized.current = false;
     return () => { initialized.current = false; };
@@ -79,10 +88,12 @@ export default function WorkspaceNav({ page, onNavigate, disabled, analysisDisab
         <i />
       </span>
       {destinations.map(([href, label]) => (
-        <button key={href} aria-current={page === href ? "page" : undefined}
+        <button key={href} data-destination={href} aria-current={page === href ? "page" : undefined}
           className={page === href ? "nav-active" : ""}
           disabled={href === "/" ? analysisDisabled : disabled}
-          onClick={() => onNavigate(href)}>{label}</button>
+          onMouseEnter={() => prepare(href)} onMouseLeave={cancelIntent}
+          onFocus={() => prepare(href)} onBlur={cancelIntent}
+          onClick={() => { cancelIntent(); onNavigate(href); }}>{label}</button>
       ))}
       <span ref={contrast} className="workspace-tab-contrast" aria-hidden="true">
         {destinations.map(([href, label]) => <span key={href} className={page === href ? "current" : ""}>{label}</span>)}

@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { apiRequest } from "./api.mjs";
 import {questionHistoryFor} from './conversationHistory.mjs';
-const signatureFor = (w) =>
-  JSON.stringify([
+// App keeps one immutable snapshot until the analysis changes. Navigation
+// and autosave can share its comparison, even with a large table or PDF.
+const signatures = new WeakMap();
+function signatureFor(w) {
+  if (signatures.has(w)) return signatures.get(w);
+  const signature = JSON.stringify([
     w.dataset,
     w.draft,
     w.messages.slice(-100),
@@ -15,6 +19,9 @@ const signatureFor = (w) =>
     w.report || null,
     w.source || null,
   ]);
+  signatures.set(w, signature);
+  return signature;
+}
 const rememberActive = (owner, id) => {
   try {
     localStorage.setItem("seet:active:" + owner, id);
@@ -81,15 +88,16 @@ export function useRecords(user, snapshot, restore) {
       (!meaningful(state) && !saved.current)
     )
       return;
-    const workspace = { ...state, messages: state.messages.slice(-100), questionHistory:questionHistoryFor(state) },
-      signature = signatureFor(workspace);
+    const signature = signatureFor(state);
     if (signature === saved.current) return;
+    const workspace = { ...state, messages: state.messages.slice(-100), questionHistory:questionHistoryFor(state) };
     setStatus("saving");
     setSaveError("");
     const job = queue.current
       .catch(() => {})
       .then(async () => {
         if (identity.current !== owner || loadedOwner.current !== owner || deletedIds.current.has(id)) return;
+        if (id === idRef.current && signature === saved.current) return;
         const result = await apiRequest(
           "/api/analyses/" + id,
           { workspace, owner },

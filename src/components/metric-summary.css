@@ -1,0 +1,62 @@
+.chart-summary button.evidence-trigger {
+  display:inline-block; max-width:100%; min-height:36px; padding:0;
+  font:inherit; letter-spacing:inherit; text-align:left; color:inherit; cursor:pointer;
+  border:0; border-radius:5px; background:none; overflow-wrap:anywhere;
+  transition:color .16s;
+}
+.evidence-trigger svg {color:#718779; margin-left:6px; vertical-align:middle; flex-shrink:0}
+.chart-summary .evidence-trigger:is(:hover,[aria-expanded="true"]), .evidence-trigger:hover svg {color:var(--accent)}
+.evidence-trigger:hover .rolling-value, .evidence-trigger[aria-expanded="true"] .rolling-value {
+  text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:5px; text-decoration-color:#91af99;
+}
+.evidence-trigger:focus-visible, .evidence-pop button:focus-visible {outline:2px solid var(--accent); outline-offset:3px}
+.chart-summary .evidence-pop {
+  position:fixed; inset:auto; margin:0; padding:0 18px; box-sizing:border-box;
+  width:min(374px,calc(100vw - 24px)); max-height:calc(100dvh - 24px);
+  overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; z-index:520;
+  background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:15px;
+  box-shadow:0 12px 42px #153d3021,0 2px 6px #153d300a;
+  font-size:13px; line-height:1.55; font-variant-numeric:tabular-nums;
+  text-align:left; outline:none; overflow-wrap:anywhere;
+}
+.evidence-pop header, .evidence-pop footer {
+  position:sticky; z-index:1; background:var(--surface); display:flex; align-items:center;
+}
+.evidence-pop header {top:0; gap:8px; height:48px; font-weight:600; font-size:15px; color:var(--accent)}
+.evidence-pop header button {
+  margin-left:auto; margin-right:-6px; width:32px; height:32px; display:grid; place-items:center;
+  color:var(--muted); border-radius:8px; border:none; background:transparent;
+}
+.evidence-pop header button:hover {background:var(--raised)}
+.evidence-pop .evidence-formula {background:#eff5ed; padding:11px 13px; border-radius:9px; color:#456553}
+.evidence-pop .evidence-formula strong {display:block; margin-top:3px; color:var(--accent); font-size:17px; font-weight:600}
+.evidence-pop dl {display:grid; grid-template-columns:auto minmax(0,1fr); margin:14px 0; gap:9px 18px}
+.evidence-pop dt, .evidence-pop dd {margin:0; min-width:0}
+.evidence-pop dt, .evidence-pop dd small {color:var(--muted)}
+.evidence-pop dd small {display:block; font-size:12px; margin-top:2px}
+.evidence-pop footer {bottom:0; padding:10px 0; border-top:1px solid var(--line)}
+.evidence-pop footer button {
+  width:100%; display:flex; align-items:center; justify-content:space-between; color:var(--accent);
+  font-size:14px; font-weight:500; padding:6px 0; border:none; background:var(--surface);
+}
+.evidence-pop footer button:hover:enabled {color:var(--accent-hover); text-decoration:underline; text-underline-offset:4px}
+.evidence-rows:focus {outline:none}
+.evidence-rows .evidence-context, .evidence-options, .evidence-options label {
+  display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap;
+}
+.evidence-rows .evidence-context {margin:14px 0; padding:10px 14px; border-radius:10px; color:var(--accent); background:#eff5ed; font-size:14px}
+.evidence-context button, .evidence-options label {margin-left:auto}
+.evidence-options {color:var(--muted); font-size:13px}
+.evidence-options label {gap:6px; cursor:pointer; color:var(--ink)}
+.evidence-options input {accent-color:var(--accent); width:15px; height:15px}
+.evidence-rows .table-wrap .evidence-field {background:#eff5ed; color:var(--accent); font-weight:600}
+.evidence-rows .table-wrap th.evidence-field {background:#dfede2}
+.evidence-rows .table-wrap .evidence-index {
+  position:sticky; left:0; z-index:1; background:var(--raised); color:var(--muted);
+  padding:0 12px; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+.evidence-rows .table-wrap th.evidence-index {z-index:2}
+@media(prefers-reduced-motion:no-preference) {
+  .evidence-pop {animation:evidence-appear .18s ease-out}
+  @keyframes evidence-appear {from {opacity:0; transform:translateY(4px)}}
+}
